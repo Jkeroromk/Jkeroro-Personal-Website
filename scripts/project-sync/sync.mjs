@@ -62,6 +62,9 @@ const hostOf = (u) => {
   }
 }
 
+/** 仓库名 → 展示用名字：KeroLock → Kero Lock，3D-portfolio → 3D portfolio */
+const prettyRepoName = (name) => name.replace(/[-_]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim()
+
 const isGithubRepoUrl = (u) => /^https?:\/\/(www\.)?github\.com\/[^/]+\/[^/#?]+/i.test(u || '')
 
 /** 项目 → 仓库：config 里写死的 > 链接本身是 GitHub 仓库 > 链接域名等于某个仓库的 Website */
@@ -196,14 +199,24 @@ for (const project of projects) {
   row.repo = repo ? repo.full_name : '—'
 
   const changes = {}
-  if (repo && override.title === 'repo' && repo.name !== project.title.trim()) changes.title = repo.name
+  if (repo && override.title === 'repo' && prettyRepoName(repo.name) !== project.title.trim()) changes.title = prettyRepoName(repo.name)
   if (typeof override.title === 'string' && override.title !== 'repo' && override.title !== project.title.trim()) changes.title = override.title
 
   // 2) 截哪个网址：config.url > 仓库 Website > 现在的链接（链接是 GitHub 仓库页就不截）
   const homepage = repo && /^https:\/\//.test(repo.homepage || '') ? repo.homepage : null
   const shotUrl = override.url || homepage || (isGithubRepoUrl(project.link) ? null : project.link)
   const recentlyPushed = repo && Date.now() - new Date(repo.pushed_at).getTime() < RECENT_MS
-  if (!FULL && !recentlyPushed) {
+  if (override.image) {
+    // 固定配图（比如要登录才能看的 app）：不截图，用仓库里的图片文件，内容变了才换
+    const webp = await sharp(await readFile(path.join(here, override.image)))
+      .resize(OUT_W, OUT_H, { fit: 'cover' })
+      .webp({ quality: 85 })
+      .toBuffer()
+    const hash = createHash('sha256').update(webp).digest('hex').slice(0, 24)
+    await writeFile(path.join(OUT, `${project.id}.webp`), webp)
+    if (!(project.image || '').endsWith(`/projects/${hash}.webp`)) Object.assign(changes, { webp, hash })
+    else row.notes.push('固定配图，没变化')
+  } else if (!FULL && !recentlyPushed) {
     row.notes.push('仓库最近没更新，今天只检查名字（每周一全部重截）')
   } else if (!shotUrl) {
     row.notes.push('没有可以截图的网站（链接是 GitHub 页面，仓库也没填 Website）')
