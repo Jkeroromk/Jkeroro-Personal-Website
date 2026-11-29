@@ -8,6 +8,12 @@
     "waitMs": 4000
   },
   "projects": {
+    "653c8dcb-f0fd-47ff-94e8-bd327f914571": {
+      "_name": "Kero Office（私有仓库、要登录，用固定配图，不截图）",
+      "repo": null,
+      "title": "Kero Office",
+      "image": "images/kero-office.webp"
+    },
     "e5771ce7-5f9a-4b94-92ea-033fc0041adb": {
       "_name": "Kero Lock（名字跟 KeroLock 仓库，自动加空格）",
       "repo": "Jkeroromk/KeroLock",
