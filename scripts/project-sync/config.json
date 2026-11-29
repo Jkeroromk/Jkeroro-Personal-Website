@@ -1,0 +1,45 @@
+{
+  "_说明": "项目自动同步的配置，详见同目录 README.md。projects 的 key 是后台项目的 id（projects 表的 id）。没写在这里的项目也会自动截图；能从链接认出仓库的，链接也会跟着仓库主页走。",
+  "defaults": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "waitMs": 4000
+  },
+  "projects": {
+    "653c8dcb-f0fd-47ff-94e8-bd327f914571": {
+      "_name": "Kero Office（私有仓库、要登录，用固定配图，不截图）",
+      "repo": null,
+      "title": "Kero Office",
+      "image": "images/kero-office.webp"
+    },
+    "e5771ce7-5f9a-4b94-92ea-033fc0041adb": {
+      "_name": "Kero Lock（名字跟 KeroLock 仓库，自动加空格）",
+      "repo": "Jkeroromk/KeroLock",
+      "title": "repo"
+    },
+    "558f791b-a221-4a10-853a-5ed24d8f976e": {
+      "_name": "Kero Cam（名字跟 KeroCam 仓库，自动加空格）",
+      "repo": "Jkeroromk/KeroCam",
+      "title": "repo"
+    },
+    "fcd75960-12a6-4f7b-837d-999d4cc44ef1": {
+      "_name": "3D personal website",
+      "repo": "Jkeroromk/3D-portfolio",
+      "waitMs": 15000
+    },
+    "15148c38-d9a3-4631-9cbb-5f7336d84e9d": {
+      "_name": "IPhone 15 pro Website",
+      "repo": "Jkeroromk/apple-iPhone-clone"
+    },
+    "6f5704b9-de35-4246-b633-7368caacc030": {
+      "_name": "Personal To-do app",
+      "repo": "Jkeroromk/Jkeroro-Todo-App"
+    },
+    "2606f1e5-5a2b-4089-b42c-e2e9c5481b49": {
+      "_name": "Sophisticated Skincare",
+      "repo": "Jkeroromk/skintric"
+    }
+  }
+}
