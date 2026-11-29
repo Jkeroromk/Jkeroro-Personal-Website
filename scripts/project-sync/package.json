@@ -1,0 +1,13 @@
+{
+  "name": "jkeroro-project-sync",
+  "private": true,
+  "type": "module",
+  "description": "GitHub Actions 里跑的项目截图同步脚本，不参与网站构建",
+  "scripts": {
+    "sync": "node sync.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0",
+    "sharp": "^0.34.3"
+  }
+}

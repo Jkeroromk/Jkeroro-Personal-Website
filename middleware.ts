@@ -44,6 +44,9 @@ const RATE_LIMITS: Array<{
   // NAS 推照片：要 NAS 专用 token；限流防止有人暴力猜 token（NAS 那边每次推送之间会自己隔一下）
   { pattern: /^\/api\/nas\//,           limit: 120, windowMs: 60_000 },
 
+  // 项目自动同步（GitHub Actions，每周一次，每个项目一次请求）
+  { pattern: /^\/api\/project-sync/,    limit: 30, windowMs: 60_000 },
+
   // Auth — brute force protection
   { pattern: /^\/api\/auth\/login/,     methods: ['POST'], limit: 5, windowMs: 300_000 },
 ]

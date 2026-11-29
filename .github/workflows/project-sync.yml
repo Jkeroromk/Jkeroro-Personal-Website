@@ -1,0 +1,73 @@
+name: Project sync
+
+# 首页 Projects 自动更新：名字跟仓库名、链接跟仓库 Website、截图自动重拍。
+# 说明见 scripts/project-sync/README.md
+on:
+  schedule:
+    # 每天美东早上 8:23（UTC 13:23）。平时只重截最近 36 小时有更新的仓库，每周一全部重截
+    - cron: '23 13 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只预演（截图放进 Artifacts，不改网站）'
+        type: boolean
+        default: false
+      only:
+        description: '只处理这些项目 id（逗号分隔，留空 = 全部）'
+        type: string
+        default: ''
+  push:
+    # 改了脚本或配置时，在功能分支上自动预演一次（不会写网站）
+    branches-ignore: [main]
+    paths:
+      - 'scripts/project-sync/**'
+      - '.github/workflows/project-sync.yml'
+
+permissions:
+  contents: read
+  id-token: write # 网站用 GitHub OIDC 验证请求来自这个 workflow，不需要 secret
+
+concurrency:
+  group: project-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: scripts/project-sync
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: |
+          npm install --no-audit --no-fund --no-package-lock
+          npx playwright install --with-deps chromium
+
+      - name: Sync projects
+        env:
+          SITE_URL: https://www.jkeroro.com
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ (github.ref != 'refs/heads/main' || inputs.dry_run == true) && '1' || '0' }}
+          FULL: ${{ github.event_name != 'schedule' && '1' || '' }}
+          ONLY: ${{ inputs.only }}
+          OUT_DIR: out
+        run: |
+          # 定时任务：周一（UTC）全部重截
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%u)" = "1" ]; then export FULL=1; fi
+          node sync.mjs
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-screenshots
+          path: scripts/project-sync/out
+          retention-days: 14
+          if-no-files-found: ignore
