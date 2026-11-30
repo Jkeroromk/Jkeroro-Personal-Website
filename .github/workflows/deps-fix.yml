@@ -1,0 +1,47 @@
+name: Deps fix (one-off)
+
+# 一次性：清掉 lockfile 里锁死的旧 postcss / brace-expansion，按 overrides 重新解析，跑完自己删除
+on:
+  push:
+    branches: [fix/dependabot-alerts]
+    paths: ['.github/workflows/deps-fix.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Drop stale lock entries and re-resolve
+        run: |
+          node -e '
+            const fs=require("fs");const l=JSON.parse(fs.readFileSync("package-lock.json"));
+            for (const k of Object.keys(l.packages)) {
+              const v=l.packages[k].version||"";
+              if (k.endsWith("node_modules/postcss") && k!=="node_modules/postcss") { console.log("drop",k,v); delete l.packages[k]; }
+              if (k.endsWith("node_modules/brace-expansion") && /^1\./.test(v)) { console.log("drop",k,v); delete l.packages[k]; }
+            }
+            fs.writeFileSync("package-lock.json",JSON.stringify(l,null,2)+"\n");'
+          npm install --package-lock-only --ignore-scripts --no-fund
+          npm audit || true
+          git diff --stat
+      - name: Smoke test (install + prisma generate + tsc)
+        run: |
+          npm ci --ignore-scripts --no-fund
+          npm ls postcss brace-expansion 2>&1 | head -30 || true
+          npx prisma generate --no-engine
+          npx tsc --noEmit -p . && echo TSC_OK || (echo TSC_FAILED; exit 1)
+      - name: Commit lockfile and remove this workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/deps-fix.yml
+          git add package-lock.json
+          git commit -m "chore(deps): 重新解析 postcss / brace-expansion 到已修复版本"
+          git push
