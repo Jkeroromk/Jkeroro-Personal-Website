@@ -1,0 +1,56 @@
+name: Deps fix (one-off)
+
+# 一次性：在 fix/dependabot-alerts 分支上重新生成 lockfile 修 Dependabot alerts，跑完自己删除
+on:
+  push:
+    branches: [fix/dependabot-alerts]
+    paths: ['.github/workflows/deps-fix.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Audit before
+        run: |
+          npm audit --omit=dev > audit-before-prod.txt || true
+          npm audit > audit-before.txt || true
+          tail -5 audit-before.txt
+
+      - name: Bump Next.js (15.x latest) + eslint-config-next
+        run: |
+          npm install next@15 eslint-config-next@15 --package-lock-only --ignore-scripts --no-fund
+          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+
+      - name: Bump project-sync deps (no lockfile there)
+        working-directory: scripts/project-sync
+        run: |
+          npm install sharp@latest playwright@latest --package-lock-only --ignore-scripts --no-fund
+          rm -f package-lock.json
+
+      - name: Audit after
+        run: |
+          npm audit > audit-after.txt || true
+          echo "=== BEFORE ==="; tail -5 audit-before.txt
+          echo "=== AFTER ==="; cat audit-after.txt
+          echo "=== versions ==="
+          node -e 'const l=require("./package-lock.json");for(const k of ["next","sharp","eslint-config-next"]) console.log(k,l.packages["node_modules/"+k]?.version)'
+          cat scripts/project-sync/package.json
+          git diff --stat
+
+      - name: Commit lockfile and remove this workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/deps-fix.yml
+          git add package.json package-lock.json scripts/project-sync/package.json
+          git commit -m "chore(deps): 升级 Next.js / sharp 等依赖，修复 Dependabot 安全告警"
+          git push
