@@ -79,8 +79,8 @@ class DataManager {
       
       projects: [
         { id: '1', title: 'Personal Website', description: 'My personal portfolio website built with Next.js and React', image: '/me.webp', link: 'https://jkeroro.com', category: 'web' },
-        { id: '2', title: '3D Portfolio', description: 'Interactive 3D portfolio with Three.js animations', image: '/header.webp', link: 'https://3d-portfolio-jade-xi.vercel.app/', category: 'web' },
-        { id: '3', title: 'Music Player', description: 'Custom music player with WebGL visualizations', image: '/header.webp', link: '#', category: 'web' }
+        { id: '2', title: '3D Portfolio', description: 'Interactive 3D portfolio with Three.js animations', image: '/me.webp', link: 'https://3d-portfolio-jade-xi.vercel.app/', category: 'web' },
+        { id: '3', title: 'Music Player', description: 'Custom music player with WebGL visualizations', image: '/me.webp', link: '#', category: 'web' }
       ] as Project[]
     }
   }

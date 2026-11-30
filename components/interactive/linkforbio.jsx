@@ -52,7 +52,7 @@ export default function LinkforBio() {
 
       {/* 用户名和地理位置 */}
       <div className="flex flex-col items-center mt-12">
-        <h1 className="text-white font-extrabold text-2xl">Jkeroro</h1>
+        <h1 className="text-white font-bold text-2xl tracking-tight font-[family-name:var(--font-brand)]">Jkeroro</h1>
         <h2 className="text-white font-semibold text-sm">
           CN <span className="mx-1">✈️</span> HK <span className="mx-1">✈️</span> US
         </h2>

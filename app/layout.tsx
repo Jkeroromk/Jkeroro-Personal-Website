@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Fredoka } from "next/font/google";
+import { Fredoka, Outfit } from "next/font/google";
 import { MotionConfig } from "framer-motion";
 import "./globals.css";
 import { ConditionalToaster } from "@/components/ui/conditional-toaster";
@@ -10,6 +10,14 @@ const fredoka = Fredoka({
   weight: ["400", "500", "600"],
   subsets: ["latin"],
   display: "swap",
+});
+
+// 品牌字标字体（Jkeroro wordmark）
+const outfit = Outfit({
+  weight: ["700"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-brand",
 });
 
 export const viewport: Viewport = {
@@ -50,7 +58,10 @@ export const metadata: Metadata = {
     images: ["/pfp.webp"],
   },
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
     apple: "/192.png",
   },
 };
@@ -77,7 +88,7 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/192.png" />
       </head>
-      <body className={`${fredoka.className} antialiased bg-black`} suppressHydrationWarning>
+      <body className={`${fredoka.className} ${outfit.variable} antialiased bg-black`} suppressHydrationWarning>
         <MotionConfig reducedMotion="user">
           <ErrorBoundary>
             {children}

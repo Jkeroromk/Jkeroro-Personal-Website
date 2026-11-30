@@ -121,7 +121,7 @@
 .glass video.on { opacity: 1; }
 
 .mark { text-align: center; }
-.mark h1 { margin: 0; font-weight: 600; font-size: clamp(2.4rem, 8vw, 3rem); letter-spacing: 0.01em; line-height: 1; }
+.mark h1 { margin: 0; font-family: var(--font-brand), system-ui, sans-serif; font-weight: 700; font-size: clamp(2.4rem, 8vw, 3rem); letter-spacing: -0.03em; line-height: 1; }
 .mark p { margin: 8px 0 0; color: var(--dim); font-size: 0.95rem; min-height: 1.4em; }
 .quick .mark p { color: var(--ink); }
 
