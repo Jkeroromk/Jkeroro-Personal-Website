@@ -31,19 +31,19 @@ const INTROS = {
   // 横屏（宽高比 ≥ 1.5）：1920×1080
   wide: {
     aspect: 1920 / 1080,
-    poster: "/static/showroom-intro-v1-16x9-poster.webp",
+    poster: "/static/showroom-intro-v2-16x9-poster.webp",
     sources: [
-      { src: "/static/showroom-intro-v1-16x9.av1.mp4", type: 'video/mp4; codecs="av01.0.08M.08"' },
-      { src: "/static/showroom-intro-v1-16x9.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
+      { src: "/static/showroom-intro-v2-16x9.av1.mp4", type: 'video/mp4; codecs="av01.0.08M.08"' },
+      { src: "/static/showroom-intro-v2-16x9.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
     ],
   },
   // 手机竖屏（宽高比 < 0.75）：1080×2340
   tall: {
     aspect: 1080 / 2340,
-    poster: "/static/showroom-intro-v1-9x19-poster.webp",
+    poster: "/static/showroom-intro-v2-9x19-poster.webp",
     sources: [
-      { src: "/static/showroom-intro-v1-9x19.av1.mp4", type: 'video/mp4; codecs="av01.0.12M.08"' },
-      { src: "/static/showroom-intro-v1-9x19.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
+      { src: "/static/showroom-intro-v2-9x19.av1.mp4", type: 'video/mp4; codecs="av01.0.12M.08"' },
+      { src: "/static/showroom-intro-v2-9x19.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
     ],
   },
 };

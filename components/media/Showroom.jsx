@@ -400,7 +400,7 @@ export default function Showroom({ onClose, intro = null }) {
         )}
       </AnimatePresence>
 
-      {/* 过场视频（盖住下面的一切，只留 Skip；Esc 照常关闭） */}
+      {/* 过场视频（盖住下面的画布和界面，只留 Skip 和右上角的关闭按钮；Esc 照常关闭） */}
       {intro && !introDone && (
         <IntroVideo
           intro={intro}
@@ -412,13 +412,13 @@ export default function Showroom({ onClose, intro = null }) {
         />
       )}
 
-      {/* 右上角：关闭（始终显示） */}
+      {/* 右上角：关闭（始终显示，过场视频播放时也在视频上面） */}
       <button
         ref={closeRef}
         type="button"
         onClick={onClose}
         aria-label="Close showroom"
-        className={`absolute top-4 right-4 sm:top-6 sm:right-6 z-10 flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition-colors ${
+        className={`absolute top-4 right-4 sm:top-6 sm:right-6 z-30 flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition-colors ${
           dark ? "bg-black/20 border-white/25 text-white hover:bg-white/15" : "bg-white/60 border-black/10 text-black hover:bg-white"
         }`}
       >
