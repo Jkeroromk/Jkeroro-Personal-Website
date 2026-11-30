@@ -7,12 +7,13 @@
  * - 键盘：A / D 打方向，S 刹车（W 暂时不用）
  * - 左下：白天/夜晚、隐藏界面、自动旋转
  * - 鼠标拖拽环绕、滚轮缩放（有距离和角度限制）；Esc 或右上角关闭
+ * - 进场：可选的过场视频盖在最上面播放（模型在下面照常加载），播完且场景就绪后淡出交接给画布
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Armchair, Disc3, DoorClosed, DoorOpen, Eye, EyeOff, Lightbulb, Moon, Paintbrush, RotateCw, Sun, X } from "lucide-react";
-import { createCarScene, DEFAULT_INTERIOR, DEFAULT_PAINT, DEFAULT_RIM, INTERIORS, PAINTS, RIMS, VIEWS } from "./carScene";
+import { createCarScene, DEFAULT_INTERIOR, DEFAULT_PAINT, DEFAULT_RIM, INTERIORS, PAINTS, RIMS, VIEWS, viewDistanceFactor } from "./carScene";
 
 const SECTION_LABELS = {
   overview: "Overview",
@@ -96,7 +97,125 @@ function Swatches({ options, value, onChange, dark }) {
   );
 }
 
-export default function Showroom({ onClose }) {
+// ---- 过场视频 ----
+const INTRO_FPS = 24;
+const HANDOFF_MS = 200; // 视频 → 画布的交叉淡化
+const CANVAS_SETTLE_MS = 550; // 场景就绪后画布在视频下面淡入（500 ms），淡完才交接
+const INTRO_STALL_MS = 4000; // 这么久还没开始播（网络太慢 / 不让自动播放）就放弃视频
+
+// 视频的高度对应视口高度（three.js 的垂直 FOV 固定），再按镜头距离系数修正，让车和 Showroom 里一样大；居中摆放。
+// 没盖住的部分（超宽屏的两侧、比视频更瘦长的手机的上下）露出下面的 Showroom，视频边缘用渐隐遮罩过渡
+function introBox(aspect) {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const height = (H * viewDistanceFactor(aspect)) / viewDistanceFactor(W / Math.max(H, 1));
+  const width = height * aspect;
+  const masks = [];
+  if (W - width > 2) masks.push("linear-gradient(to right, transparent, #000 10%, #000 90%, transparent)");
+  if (H - height > 2) masks.push("linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent)");
+  const mask = masks.length ? masks.join(", ") : undefined;
+  return {
+    width,
+    height,
+    left: (W - width) / 2,
+    top: (H - height) / 2,
+    maskImage: mask,
+    WebkitMaskImage: mask,
+    maskComposite: mask ? "intersect" : undefined,
+    WebkitMaskComposite: mask ? "source-in" : undefined,
+  };
+}
+
+function IntroVideo({ intro, ready, fading, onHandoff, onAbort, onSkip }) {
+  const videoRef = useRef(null);
+  const coverRef = useRef(null);
+  const readyAtRef = useRef(null);
+  const [box, setBox] = useState(() => introBox(intro.aspect));
+
+  useEffect(() => {
+    const measure = () => setBox(introBox(intro.aspect));
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [intro.aspect]);
+
+  useEffect(() => {
+    if (ready && readyAtRef.current === null) readyAtRef.current = performance.now();
+  }, [ready]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const cover = coverRef.current;
+    if (!video || !cover) return;
+    let rafId = null;
+    let started = false;
+    let stopped = false;
+    const onPlaying = () => {
+      started = true;
+    };
+    video.addEventListener("playing", onPlaying);
+    const stall = setTimeout(() => {
+      if (!started && !stopped) onAbort();
+    }, INTRO_STALL_MS);
+    video.play().catch(() => {
+      if (!stopped) onAbort();
+    });
+
+    const tick = () => {
+      // 视频开头是全黑的影棚，第 22–62 帧背景才亮到 Showroom 的灰度：视频没盖住的地方用一层黑幕跟着它一起亮
+      const frame = video.ended ? Infinity : video.currentTime * INTRO_FPS;
+      const u = Math.min(Math.max((frame - 22) / 40, 0), 1);
+      cover.style.opacity = (1 - u * u * (3 - 2 * u)).toFixed(3);
+      // 交接：视频播完（停在最后一帧）并且场景已经就绪、画布淡入完成
+      if (video.ended && readyAtRef.current !== null && performance.now() - readyAtRef.current >= CANVAS_SETTLE_MS) {
+        onHandoff();
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      stopped = true;
+      clearTimeout(stall);
+      video.removeEventListener("playing", onPlaying);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [onAbort, onHandoff]);
+
+  return (
+    <div
+      className={`absolute inset-0 z-20 ${fading ? "pointer-events-none" : ""}`}
+      style={{ opacity: fading ? 0 : 1, transition: `opacity ${HANDOFF_MS}ms linear` }}
+    >
+      <div ref={coverRef} className="absolute inset-0 bg-black" />
+      <video
+        ref={videoRef}
+        className="absolute max-w-none object-fill"
+        style={box}
+        muted
+        playsInline
+        preload="auto"
+        poster={intro.poster}
+        disablePictureInPicture
+        aria-hidden="true"
+        onError={onAbort}
+      >
+        {intro.sources.map((source) => (
+          <source key={source.src} src={source.src} type={source.type} />
+        ))}
+      </video>
+      <button
+        type="button"
+        onClick={onSkip}
+        className="absolute bottom-5 right-5 sm:bottom-8 sm:right-8 rounded-full border border-white/25 bg-black/30 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.25em] text-white/80 backdrop-blur-md transition-colors hover:bg-white/15 hover:text-white"
+      >
+        Skip
+      </button>
+    </div>
+  );
+}
+
+export default function Showroom({ onClose, intro = null }) {
   const canvasRef = useRef(null);
   const sceneRef = useRef(null);
   const closeRef = useRef(null);
@@ -114,8 +233,25 @@ export default function Showroom({ onClose }) {
   const [autoRotate, setAutoRotate] = useState(false); // 默认不自动旋转
   const [uiHidden, setUiHidden] = useState(false);
   const [panel, setPanel] = useState(null); // "paint" | "rim" | null
+  // 过场视频："playing" 盖在最上面播放 → "fading" 淡出交接 → "done"（没有视频时一开始就是 done）
+  const [introPhase, setIntroPhase] = useState(intro ? "playing" : "done");
 
   const dark = !day;
+  const introDone = introPhase === "done";
+
+  const handoffIntro = useCallback(() => setIntroPhase((phase) => (phase === "playing" ? "fading" : phase)), []);
+  const abortIntro = useCallback(() => setIntroPhase("done"), []);
+  // Skip：场景已经就绪就直接淡到画布，否则回到原来的加载界面
+  const skipIntro = useCallback(() => setIntroPhase(ready ? "fading" : "done"), [ready]);
+  useEffect(() => {
+    if (introPhase !== "fading") return;
+    const id = setTimeout(() => setIntroPhase("done"), HANDOFF_MS + 30);
+    return () => clearTimeout(id);
+  }, [introPhase]);
+  // 模型加载失败：收起视频，露出 "Failed to load"
+  useEffect(() => {
+    if (failed) setIntroPhase("done");
+  }, [failed]);
 
   // ---- 场景 ----
   useEffect(() => {
@@ -201,7 +337,9 @@ export default function Showroom({ onClose }) {
 
   const textMain = dark ? "text-white" : "text-black";
   const textSub = dark ? "text-white/70" : "text-black/60";
-  const showUi = ready && !uiHidden;
+  // 界面等过场视频交接完再出现（最后一帧是没有界面的 Showroom）
+  const live = ready && introDone;
+  const showUi = live && !uiHidden;
 
   const content = (
     <motion.div
@@ -213,11 +351,11 @@ export default function Showroom({ onClose }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.45 }}
+      transition={{ duration: intro ? 0.2 : 0.45 }}
     >
       {/* 大号水印标题（在车后面） */}
       <AnimatePresence mode="wait">
-        {ready && (
+        {live && (
           <motion.div
             key={view}
             aria-hidden="true"
@@ -239,14 +377,14 @@ export default function Showroom({ onClose }) {
       <div className="absolute inset-0">
         <canvas
           ref={canvasRef}
-          className={`block w-full h-full transition-opacity duration-1000 cursor-grab active:cursor-grabbing ${ready ? "opacity-100" : "opacity-0"}`}
+          className={`block w-full h-full transition-opacity ${introDone ? "duration-1000" : "duration-500"} cursor-grab active:cursor-grabbing ${ready ? "opacity-100" : "opacity-0"}`}
           style={{ touchAction: "none" }}
         />
       </div>
 
       {/* 加载 */}
       <AnimatePresence>
-        {!ready && (
+        {!ready && introDone && (
           <motion.div
             className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white"
             exit={{ opacity: 0 }}
@@ -261,6 +399,18 @@ export default function Showroom({ onClose }) {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* 过场视频（盖住下面的一切，只留 Skip；Esc 照常关闭） */}
+      {intro && !introDone && (
+        <IntroVideo
+          intro={intro}
+          ready={ready}
+          fading={introPhase === "fading"}
+          onHandoff={handoffIntro}
+          onAbort={abortIntro}
+          onSkip={skipIntro}
+        />
+      )}
 
       {/* 右上角：关闭（始终显示） */}
       <button
@@ -444,7 +594,7 @@ export default function Showroom({ onClose }) {
       </AnimatePresence>
 
       {/* 左下：白天/夜晚、隐藏界面、自动旋转（隐藏界面时也保留这一组） */}
-      {ready && (
+      {live && (
         <div className="absolute left-4 bottom-3 sm:left-10 sm:bottom-8 z-10 flex items-center gap-2">
           <ToolButton dark={dark} label={day ? "Night mode" : "Day mode"} active={false} onClick={() => setDay(!day)}>
             {day ? <Moon className="w-[18px] h-[18px]" /> : <Sun className="w-[18px] h-[18px]" />}

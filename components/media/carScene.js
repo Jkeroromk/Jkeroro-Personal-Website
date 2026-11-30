@@ -52,11 +52,14 @@ export const INTERIORS = {
   white: { label: "White", swatch: "#e9e5dc", color: "#f2ede2" },
 };
 
-export const DEFAULT_PAINT = "white";
+export const DEFAULT_PAINT = "black";
 export const DEFAULT_INTERIOR = "black";
 export const DEFAULT_RIM = "original";
 
 export const VIEWS = ["overview", "specs", "wheels", "lights", "rear"];
+
+// 镜头距离随画面比例变化的系数：宽屏（≥ 1.5）固定，越窄拉得越远。过场视频也按它对齐车的大小
+export const viewDistanceFactor = (aspect) => 1.18 * Math.pow(Math.max(1, 1.5 / aspect), 0.85);
 
 // ---------------------------------------------------------------------------
 // 资源：模型只加载一次（多次打开 Showroom 时复用，每次克隆一套材质）
@@ -1007,7 +1010,7 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
   let carLength = 1;
   const fitPosition = (view) => {
     const aspect = sizes.width / Math.max(sizes.height, 1);
-    const k = 1.18 * Math.pow(Math.max(1, 1.5 / aspect), 0.85);
+    const k = viewDistanceFactor(aspect);
     const position = view.target.clone().add(view.position.clone().sub(view.target).multiplyScalar(k));
     if (controls) controls.maxDistance = Math.max(2.4 * carLength, position.distanceTo(view.target) * 1.4);
     return position;
