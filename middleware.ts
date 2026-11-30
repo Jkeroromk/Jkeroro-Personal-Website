@@ -47,8 +47,6 @@ const RATE_LIMITS: Array<{
   // 项目自动同步（GitHub Actions，每周一次，每个项目一次请求）
   { pattern: /^\/api\/project-sync/,    limit: 30, windowMs: 60_000 },
 
-  // Auth — brute force protection
-  { pattern: /^\/api\/auth\/login/,     methods: ['POST'], limit: 5, windowMs: 300_000 },
 ]
 
 function getClientIp(request: NextRequest): string {
