@@ -26,6 +26,28 @@ const SOURCES = {
   ],
 };
 
+// Enter Showroom 的过场视频（UE 渲染，最后一帧和 Showroom 的 Overview 机位对齐）。文件名同样带版本号
+const INTROS = {
+  // 横屏（宽高比 ≥ 1.5）：1920×1080
+  wide: {
+    aspect: 1920 / 1080,
+    poster: "/static/showroom-intro-v2-16x9-poster.webp",
+    sources: [
+      { src: "/static/showroom-intro-v2-16x9.av1.mp4", type: 'video/mp4; codecs="av01.0.08M.08"' },
+      { src: "/static/showroom-intro-v2-16x9.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
+    ],
+  },
+  // 手机竖屏（宽高比 < 0.75）：1080×2340
+  tall: {
+    aspect: 1080 / 2340,
+    poster: "/static/showroom-intro-v2-9x19-poster.webp",
+    sources: [
+      { src: "/static/showroom-intro-v2-9x19.av1.mp4", type: 'video/mp4; codecs="av01.0.12M.08"' },
+      { src: "/static/showroom-intro-v2-9x19.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
+    ],
+  },
+};
+
 const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -38,6 +60,34 @@ function pickSource(video) {
   const list = SOURCES[tier];
   return list.find((s) => video.canPlayType(s.type)) ?? list[list.length - 1];
 }
+
+// 按视口比例选过场视频；中间比例（平板）、"减少动态效果"、省流量 / 慢网络都不放，直接进 Showroom
+function pickIntro() {
+  if (prefersReducedMotion()) return null;
+  const conn = navigator.connection;
+  if (conn?.saveData || /(^|-)(2g|3g)$/.test(conn?.effectiveType || "")) return null;
+  const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+  return aspect < 0.75 ? INTROS.tall : aspect >= 1.5 ? INTROS.wide : null;
+}
+
+// 鼠标移到按钮上时先把过场视频拉进缓存，点下去就能立刻播
+let warmedIntro = null;
+function warmIntro() {
+  const intro = pickIntro();
+  if (!intro || warmedIntro?.intro === intro) return;
+  const video = document.createElement("video");
+  video.muted = true;
+  video.preload = "auto";
+  const source = intro.sources.find((s) => video.canPlayType(s.type)) ?? intro.sources[intro.sources.length - 1];
+  video.src = source.src;
+  video.load();
+  warmedIntro = { intro, video };
+}
+
+const preloadShowroom = () => {
+  loadShowroom();
+  warmIntro();
+};
 
 // 等页面主要资源加载完再开始拉视频，不和首屏的脚本、图片抢带宽
 const afterPageLoad = (cb) => {
@@ -53,6 +103,7 @@ const Car = memo(function Car() {
   const videoRef = useRef(null);
   const [videoReady, setVideoReady] = useState(false);
   const [showroomOpen, setShowroomOpen] = useState(false);
+  const [intro, setIntro] = useState(null);
   const [inView, setInView] = useState(false);
   const loadedRef = useRef(false);
 
@@ -113,9 +164,12 @@ const Car = memo(function Car() {
         />
         <button
           type="button"
-          onClick={() => setShowroomOpen(true)}
-          onPointerEnter={loadShowroom}
-          onFocus={loadShowroom}
+          onClick={() => {
+            setIntro(pickIntro());
+            setShowroomOpen(true);
+          }}
+          onPointerEnter={preloadShowroom}
+          onFocus={preloadShowroom}
           className="group absolute top-2.5 right-2.5 flex items-center gap-1.5 rounded-full border border-white/25 bg-black/25 pl-3 pr-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/90 backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white"
         >
           Enter Showroom
@@ -134,7 +188,7 @@ const Car = memo(function Car() {
         </a>
       </div>
 
-      <AnimatePresence>{showroomOpen && <Showroom key="showroom" onClose={closeShowroom} />}</AnimatePresence>
+      <AnimatePresence>{showroomOpen && <Showroom key="showroom" intro={intro} onClose={closeShowroom} />}</AnimatePresence>
     </>
   );
 });

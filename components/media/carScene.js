@@ -2,7 +2,7 @@
  * 3D Lexus LC 500（Wald Sports Line，写实渲染）—— 全屏 Showroom 用
  *
  * 场景移植自 pmndrs 的 "Building Live Env Maps" 示例（Paul Henschel / 0xca0a，codesandbox.io/s/lwo219）：
- *   - 实时环境贴图：一排灯带不停从车顶扫过 + 两侧灯条 + 漂浮的红色点缀光，车漆/车窗反射一直在流动
+ *   - 环境贴图：夜晚用 UE 过场影棚的 HDRI（和过场视频同一套灯，见 ENV_URL）；白天用原示例的灯箱环境（一排灯带 + 两侧灯条）
  *   - 带阴影的顶部聚光灯 + 环境光，车身自阴影
  *
  * 展厅功能：OrbitControls 自由环绕、镜头预设、换车漆/轮毂、开车灯、白天/夜晚
@@ -14,10 +14,14 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { HorizontalBlurShader } from "three/addons/shaders/HorizontalBlurShader.js";
 import { VerticalBlurShader } from "three/addons/shaders/VerticalBlurShader.js";
 
 const MODEL_URL = "/static/lexus-lc500.glb";
+// 影棚环境贴图：在 UE 的过场关卡（L_ShowroomIntro）里从车的位置拍的 2K equirect，结束状态的灯光（红环关）。
+// 车漆 / 玻璃的反射和过场视频里的 UE 画面是同一套灯，所以视频交接到画布时车不会"变样"。文件名带版本号
+const ENV_URL = "/static/showroom-studio-v1-2k.hdr";
 
 // 构图（原示例：car scale 1.6, position [-0.5, -0.18, 0], rotation π/5）。
 // 模型单位是米，车长 4.88 m；缩放后和之前的 911 差不多大。车头朝模型的 +Z。
@@ -30,7 +34,8 @@ const CAMERA_FOV = 30;
 // 车漆：原车身贴图是白色加烘焙 AO，颜色直接乘在贴图上，所以 "original" 就是白色
 export const PAINTS = {
   white: { label: "Wald White", swatch: "#eeeeea", paint: "#ffffff", metalness: 0.15, roughness: 0.32 },
-  black: { label: "Gloss Black", swatch: "#0b0b0c", paint: "#151516", metalness: 0.35, roughness: 0.3 },
+  // 和 UE 过场里的车漆一致：底色几乎纯黑、不带金属感，反射全靠清漆层（过场视频交接到画布时看不出差别）
+  black: { label: "Gloss Black", swatch: "#0b0b0c", paint: "#060607", metalness: 0, roughness: 0.3 },
   red: { label: "Infrared", swatch: "#b3121b", paint: "#a1121a", metalness: 0.35, roughness: 0.3 },
   silver: { label: "Atomic Silver", swatch: "#a9acaf", paint: "#a7aaae", metalness: 0.8, roughness: 0.32 },
   blue: { label: "Structural Blue", swatch: "#1f4fb4", paint: "#1f4aa8", metalness: 0.55, roughness: 0.3 },
@@ -52,11 +57,14 @@ export const INTERIORS = {
   white: { label: "White", swatch: "#e9e5dc", color: "#f2ede2" },
 };
 
-export const DEFAULT_PAINT = "white";
+export const DEFAULT_PAINT = "black";
 export const DEFAULT_INTERIOR = "black";
 export const DEFAULT_RIM = "original";
 
 export const VIEWS = ["overview", "specs", "wheels", "lights", "rear"];
+
+// 镜头距离随画面比例变化的系数：宽屏（≥ 1.5）固定，越窄拉得越远。过场视频也按它对齐车的大小
+export const viewDistanceFactor = (aspect) => 1.18 * Math.pow(Math.max(1, 1.5 / aspect), 0.85);
 
 // ---------------------------------------------------------------------------
 // 资源：模型只加载一次（多次打开 Showroom 时复用，每次克隆一套材质）
@@ -65,11 +73,22 @@ let assetsPromise = null;
 function loadCarAssets(onProgress) {
   if (assetsPromise) return assetsPromise;
   const gltfLoader = new GLTFLoader();
-  assetsPromise = gltfLoader
-    .loadAsync(MODEL_URL, (event) => {
-      if (event.total) onProgress?.(event.loaded / event.total);
+  // 环境贴图加载失败不算错：退回到用代码搭的灯箱环境（见 createLightformers）
+  const envPromise = new RGBELoader()
+    .setDataType(THREE.HalfFloatType)
+    .loadAsync(ENV_URL)
+    .then((texture) => {
+      texture.mapping = THREE.EquirectangularReflectionMapping;
+      return texture;
     })
-    .then((gltf) => ({ gltf }))
+    .catch(() => null);
+  assetsPromise = Promise.all([
+    gltfLoader.loadAsync(MODEL_URL, (event) => {
+      if (event.total) onProgress?.(event.loaded / event.total);
+    }),
+    envPromise,
+  ])
+    .then(([gltf, envMap]) => ({ gltf, envMap }))
     .catch((error) => {
       assetsPromise = null; // 允许重试
       throw error;
@@ -103,6 +122,7 @@ const GROUPS = {
 };
 const GROUP_OF = new Map(Object.entries(GROUPS).flatMap(([group, names]) => names.map((n) => [n, group])));
 
+const GLASS_ORDER = { innerGlass: 2, window: 3 }; // 车灯光锥是 10 / 11
 const PHYSICAL_GROUPS = new Set(["paint", "gloss", "carbon", "window", "lampGlass", "innerGlass", "redGlass", "amberGlass"]);
 
 /** 把 glTF 里的 MeshStandardMaterial 换成 MeshPhysicalMaterial（要 clearcoat / 玻璃效果的组） */
@@ -127,75 +147,77 @@ function darkBackFaces(m) {
   m.customProgramCacheKey = () => "dark-back-faces";
 }
 
+// 下面的 envMapIntensity 是对着 UE 过场的结束帧调的（同一张影棚 HDRI，见 ENV_URL）
 function tuneMaterial(m, group) {
-  m.envMapIntensity = 1.2;
+  m.envMapIntensity = 1;
   // 原模型几乎每个材质都挂了一张 32×32 的"平"法线贴图，没有作用，去掉省一次采样
   if (m.normalMap && m.normalMap.image?.width <= 32) m.normalMap = null;
   switch (group) {
     case "paint":
-      Object.assign(m, { metalness: 0.15, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 2 });
+      Object.assign(m, { metalness: 0.15, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.3 });
       darkBackFaces(m);
       break;
     case "gloss":
-      Object.assign(m, { metalness: 0.2, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.6 });
+      Object.assign(m, { metalness: 0.2, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.5 });
       break;
     case "carbon":
-      Object.assign(m, { metalness: 0.3, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6 });
+      Object.assign(m, { metalness: 0.3, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1 });
       break;
     case "chrome":
-      Object.assign(m, { metalness: 1, roughness: 0.08, envMapIntensity: 2.2 });
+      Object.assign(m, { metalness: 1, roughness: 0.08, envMapIntensity: 0.9 });
       break;
     case "rim":
-      Object.assign(m, { metalness: 0.75, roughness: 0.32, envMapIntensity: 1.8 });
+      Object.assign(m, { metalness: 0.75, roughness: 0.32, envMapIntensity: 0.8 });
       break;
     case "tyre":
-      Object.assign(m, { metalness: 0, roughness: 0.85, envMapIntensity: 0.6 });
+      Object.assign(m, { metalness: 0, roughness: 0.85, envMapIntensity: 1 });
       break;
     case "caliper":
-      Object.assign(m, { metalness: 0.2, roughness: 0.35, envMapIntensity: 1.4 });
+      Object.assign(m, { metalness: 0.2, roughness: 0.35, envMapIntensity: 0.5 });
       break;
     case "rotor":
       Object.assign(m, { metalness: 0.9, roughness: 0.45 });
       break;
     case "lamp":
     case "lampRear":
-      Object.assign(m, { metalness: 0.7, roughness: 0.18, envMapIntensity: 1.8 });
+      Object.assign(m, { metalness: 0.7, roughness: 0.18, envMapIntensity: 0.3 });
       break;
     case "tail":
-      Object.assign(m, { metalness: 0.2, roughness: 0.2, envMapIntensity: 1.4 });
+      Object.assign(m, { metalness: 0.2, roughness: 0.2, envMapIntensity: 1 });
       break;
     case "window":
-      Object.assign(m, { color: new THREE.Color("#0b0c0e"), metalness: 0, roughness: 0.02, transparent: true, opacity: 0.55, envMapIntensity: 2.5, depthWrite: false });
+      // 深色玻璃（和 UE 过场一致，基本看不到车里）。原贴图自带的 alpha 会让玻璃更透，这里不用贴图
+      Object.assign(m, { map: null, color: new THREE.Color("#050506"), metalness: 0, roughness: 0.02, transparent: true, opacity: 0.8, envMapIntensity: 1.5, depthWrite: false });
       break;
     case "innerGlass":
       Object.assign(m, { color: new THREE.Color("#0b0c0e"), metalness: 0, roughness: 0.02, transparent: true, opacity: 0.18, envMapIntensity: 1, depthWrite: false });
       break;
     case "lampGlass":
-      Object.assign(m, { color: new THREE.Color("#ffffff"), metalness: 0, roughness: 0, transparent: true, opacity: 0.12, envMapIntensity: 2.5, depthWrite: false });
+      Object.assign(m, { color: new THREE.Color("#ffffff"), metalness: 0, roughness: 0, transparent: true, opacity: 0.12, envMapIntensity: 1, depthWrite: false });
       break;
     case "redGlass":
-      Object.assign(m, { color: new THREE.Color("#c8101a"), metalness: 0, roughness: 0.05, transparent: true, opacity: 0.75, envMapIntensity: 1.6, depthWrite: false });
+      Object.assign(m, { color: new THREE.Color("#c8101a"), metalness: 0, roughness: 0.05, transparent: true, opacity: 0.75, envMapIntensity: 1, depthWrite: false });
       break;
     case "amberGlass":
-      Object.assign(m, { color: new THREE.Color("#ff9a1e"), metalness: 0, roughness: 0.05, transparent: true, opacity: 0.55, envMapIntensity: 1.6, depthWrite: false });
+      Object.assign(m, { color: new THREE.Color("#ff9a1e"), metalness: 0, roughness: 0.05, transparent: true, opacity: 0.55, envMapIntensity: 1, depthWrite: false });
       break;
     case "grille":
-      Object.assign(m, { metalness: 0.4, roughness: 0.35 });
+      Object.assign(m, { metalness: 0.4, roughness: 0.35, envMapIntensity: 0.6 });
       break;
     case "leather":
-      Object.assign(m, { metalness: 0, roughness: 0.55, envMapIntensity: 0.9 });
+      Object.assign(m, { metalness: 0, roughness: 0.55, envMapIntensity: 1 });
       break;
     case "cap":
-      Object.assign(m, { metalness: 0.5, roughness: 0.25, envMapIntensity: 1.6, normalMap: null });
+      Object.assign(m, { metalness: 0.5, roughness: 0.25, envMapIntensity: 1, normalMap: null });
       if (m.map) m.map.anisotropy = 8;
       break;
     case "plate":
-      Object.assign(m, { metalness: 0.1, roughness: 0.4, envMapIntensity: 0.8 });
+      Object.assign(m, { metalness: 0.1, roughness: 0.4, envMapIntensity: 0.6 });
       if (m.map) m.map.anisotropy = 8;
       break;
     default:
       // 内饰等：保持贴图，偏哑光
-      Object.assign(m, { metalness: 0, roughness: 0.6, envMapIntensity: 0.8 });
+      Object.assign(m, { metalness: 0, roughness: 0.6, envMapIntensity: 1 });
   }
   m.needsUpdate = true;
 }
@@ -521,6 +543,9 @@ function buildCar({ gltf }) {
     node.material = cloneFor(node.material, node.material, GROUP_OF.get(node.material.name) ?? "other");
     // 透明件不投影（车窗投影会让车里一片黑）
     if (node.material.transparent) node.castShadow = false;
+    // 内饰有不少带 alpha 贴图的"透明"材质；车窗必须排在它们后面画，深色玻璃才盖得住车里
+    const glass = GLASS_ORDER[GROUP_OF.get(node.material.name)];
+    if (glass) node.renderOrder = glass;
   });
 
   function cloneFor(source, key, group) {
@@ -612,6 +637,12 @@ function buildCar({ gltf }) {
         m.map = option.color && original ? luminanceTexture(original) : original;
         m.color.set(option.color ?? "#ffffff");
         m.needsUpdate = true;
+      });
+    },
+    /** 环境贴图直接挂到每个材质上：three r163 起 envMapIntensity 只对材质自己的 envMap 生效，对 scene.environment 无效 */
+    setEnvMap(texture) {
+      new Set(cloned.values()).forEach((m) => {
+        m.envMap = texture;
       });
     },
     /** 0 = 关，1 = 全开 */
@@ -708,14 +739,6 @@ function createLightformers() {
   background.scale.setScalar(100);
   envScene.add(background);
 
-  const update = (delta, elapsed) => {
-    strips.position.z += delta * 10;
-    if (strips.position.z > 20) strips.position.z = -60;
-    const t = elapsed * 5; // drei <Float speed={5} floatIntensity={2} rotationIntensity={2}>
-    floatGroup.rotation.set((Math.cos(t / 4) / 8) * 2, (Math.sin(t / 4) / 8) * 2, (Math.sin(t / 4) / 20) * 2);
-    floatGroup.position.y = (Math.sin(t / 4) / 10) * 2;
-  };
-
   const setDay = (day) => {
     const bg = day ? DAY_BG : NIGHT_BG;
     backgroundUniforms.uBase.value.set(bg.base);
@@ -729,7 +752,7 @@ function createLightformers() {
     envScene.traverse((o) => o.isMesh && o.material.dispose());
   };
 
-  return { envScene, update, setDay, dispose };
+  return { envScene, setDay, dispose };
 }
 
 // ---------------------------------------------------------------------------
@@ -828,6 +851,8 @@ function createGroundShadow(renderer, target, { size, far, darkness = 1.6, blur 
   return { group, bake, dispose };
 }
 
+const FLOOR_NIGHT = "#36363c";
+
 /** Showroom 地面：大圆盘，边缘淡出到背景里，接收聚光灯阴影 */
 function createFloor() {
   const size = 256;
@@ -844,7 +869,7 @@ function createFloor() {
 
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(16, 96).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: "#1d1d20", roughness: 0.42, metalness: 0.25, transparent: true, alphaMap, depthWrite: false })
+    new THREE.MeshStandardMaterial({ color: FLOOR_NIGHT, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.65, transparent: true, alphaMap, depthWrite: false })
   );
   floor.receiveShadow = true;
   floor.position.y = GROUND_Y - 0.002;
@@ -853,7 +878,7 @@ function createFloor() {
   return {
     floor,
     setDay(day) {
-      floor.material.color.set(day ? "#d6d6d6" : "#1d1d20");
+      floor.material.color.set(day ? "#d6d6d6" : FLOOR_NIGHT);
       floor.material.roughness = day ? 0.6 : 0.42;
       floor.material.metalness = day ? 0.05 : 0.25;
     },
@@ -900,28 +925,44 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, sizes.width / sizes.height, 0.05, 300);
 
-  // ---- 灯光（与原示例一致） ----
-  const spot = new THREE.SpotLight(0xffffff, 2 * Math.PI, 0, 0.3, 1, 0);
+  // ---- 灯光：顶部聚光灯主要是给地面打光 + 投影；车身的反射和大部分漫反射来自影棚 HDRI ----
+  const LIGHTS = { night: { spot: 1.5, ambient: 0.8 }, day: { spot: 1.5, ambient: 0.8 * Math.PI } };
+  const spot = new THREE.SpotLight(0xffffff, LIGHTS.night.spot, 0, 0.3, 1, 0);
   spot.position.set(0, 15, 0);
   spot.castShadow = true;
   spot.shadow.bias = -0.0001;
   spot.shadow.mapSize.set(1024, 1024);
   scene.add(spot, spot.target);
-  const ambient = new THREE.AmbientLight(0xffffff, 0.5 * Math.PI);
+  const ambient = new THREE.AmbientLight(0xffffff, LIGHTS.night.ambient);
   scene.add(ambient);
 
-  // ---- 实时环境贴图 ----
+  // ---- 环境贴图 ----
+  // 夜晚：UE 影棚的 HDRI（和模型一起加载，见 loadCarAssets），经 PMREM 预过滤。
+  // 白天 / HDRI 还没到或加载失败：用代码搭的灯箱环境（只在切换时渲染一次，不再每帧刷新）
   const lightformers = createLightformers();
   const cubeTarget = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
   const cubeCamera = new THREE.CubeCamera(1, 1000, cubeTarget);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  let envTarget = null;
+  let boxTarget = null;
+  let studioTarget = null;
+  let dayMode = false;
+  let applyEnvMap = () => {}; // 地面和车建好之后才有东西可挂
   const refreshEnvironment = () => {
-    cubeCamera.update(renderer, lightformers.envScene);
-    envTarget = pmrem.fromCubemap(cubeTarget.texture, envTarget);
-    scene.environment = envTarget.texture;
+    let target = studioTarget;
+    if (dayMode || !target) {
+      cubeCamera.update(renderer, lightformers.envScene);
+      boxTarget = pmrem.fromCubemap(cubeTarget.texture, boxTarget);
+      target = boxTarget;
+    }
+    scene.environment = target.texture;
+    applyEnvMap();
   };
   refreshEnvironment();
+  const useStudioEnvironment = (envMap) => {
+    if (!envMap) return;
+    studioTarget = pmrem.fromEquirectangular(envMap);
+    refreshEnvironment();
+  };
 
   const floor = createFloor();
   scene.add(floor.floor);
@@ -933,6 +974,11 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
   scene.add(pivot);
 
   let carHandle = null;
+  applyEnvMap = () => {
+    floor.floor.material.envMap = scene.environment;
+    carHandle?.setEnvMap(scene.environment);
+  };
+  applyEnvMap();
   let groundShadow = null;
   let views = null; // showroom 镜头预设（加载后根据车的尺寸计算）
   let pendingView = "overview";
@@ -945,7 +991,6 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
   let steer = 0;
   let brakeOn = false;
   let pitch = 0;
-  let dayMode = false;
   const beams = createHeadlightBeams();
   // 烘焙地面阴影时把光锥藏起来，不然光锥会被当成实体投出阴影
   const bakeShadow = () => {
@@ -1007,7 +1052,7 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
   let carLength = 1;
   const fitPosition = (view) => {
     const aspect = sizes.width / Math.max(sizes.height, 1);
-    const k = 1.18 * Math.pow(Math.max(1, 1.5 / aspect), 0.85);
+    const k = viewDistanceFactor(aspect);
     const position = view.target.clone().add(view.position.clone().sub(view.target).multiplyScalar(k));
     if (controls) controls.maxDistance = Math.max(2.4 * carLength, position.distanceTo(view.target) * 1.4);
     return position;
@@ -1054,7 +1099,9 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
   loadCarAssets(onProgress)
     .then((assets) => {
       if (disposed) return;
+      useStudioEnvironment(assets.envMap);
       carHandle = buildCar(assets);
+      applyEnvMap();
       carHandle.setPaint(pending.paint);
       carHandle.setRim(pending.rim);
       carHandle.setLights(pending.lights);
@@ -1074,7 +1121,7 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
       beams.spots.forEach((spot) => carHandle.car.add(spot, spot.target));
       beams.set(pending.lights, dayMode);
 
-      groundShadow = createGroundShadow(renderer, carHandle.car, { size: 10, far: 1.4 });
+      groundShadow = createGroundShadow(renderer, carHandle.car, { size: 10, far: 1.4, darkness: 2.4, blur: 4.5 });
       groundShadow.group.position.y = GROUND_Y - CAR_POSITION.y + 0.002;
       pivot.add(groundShadow.group);
       bakeShadow();
@@ -1094,7 +1141,6 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const clock = new THREE.Clock();
   let elapsed = 0;
-  let frame = 0;
   let rafId = null;
   let visible = true;
 
@@ -1102,13 +1148,10 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
     rafId = null;
     if (!visible || disposed) return;
     const delta = Math.min(clock.getDelta(), 0.1);
-    frame += 1;
 
     if (!reduceMotion) {
       elapsed += delta;
-      lightformers.update(delta, elapsed);
       beams.update(elapsed);
-      if (frame % 2 === 0) refreshEnvironment();
     }
 
     if (flight) {
@@ -1191,8 +1234,11 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
       dayMode = day;
       beams.set(pending.lights, day);
       lightformers.setDay(day);
+      refreshEnvironment();
       floor.setDay(day);
-      ambient.intensity = (day ? 0.8 : 0.5) * Math.PI;
+      const lights = LIGHTS[day ? "day" : "night"];
+      ambient.intensity = lights.ambient;
+      spot.intensity = lights.spot;
     },
     setInterior(key) {
       pending.interior = key;
@@ -1230,7 +1276,8 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
       floor.dispose();
       lightformers.dispose();
       cubeTarget.dispose();
-      envTarget?.dispose();
+      boxTarget?.dispose();
+      studioTarget?.dispose();
       pmrem.dispose();
       carHandle?.dispose();
       beams.dispose();
