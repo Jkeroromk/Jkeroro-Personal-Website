@@ -14,6 +14,17 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Armchair, Disc3, DoorClosed, DoorOpen, Eye, EyeOff, Lightbulb, Moon, Paintbrush, RotateCw, Sun, X } from "lucide-react";
 import { createCarScene, DEFAULT_INTERIOR, DEFAULT_PAINT, DEFAULT_RIM, INTERIORS, PAINTS, RIMS, VIEWS, viewDistanceFactor } from "./carScene";
+import { createCarScene as createBakedCarScene } from "./carSceneBaked";
+
+// 宽屏用烘焙版场景（光照烘焙进贴图 + bloom，carSceneBaked.js）；手机 / 竖屏保持原来的场景（carScene.js）。
+// 对比用：网址加 ?showroom=live 强制原版，?showroom=baked 强制烘焙版
+function pickScene() {
+  const params = new URLSearchParams(window.location.search);
+  const forced = params.get("showroom");
+  const wide = window.innerWidth >= 900 && window.innerWidth / Math.max(window.innerHeight, 1) >= 1.25;
+  const baked = forced === "baked" || (forced !== "live" && wide);
+  return { create: baked ? createBakedCarScene : createCarScene, params };
+}
 
 const SECTION_LABELS = {
   overview: "Overview",
@@ -257,18 +268,30 @@ export default function Showroom({ onClose, intro = null }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const controller = createCarScene(canvas, {
+    const { create, params } = pickScene();
+    const controller = create(canvas, {
       mode: "showroom",
       onReady: () => setReady(true),
       onProgress: (p) => setProgress(p),
       onError: () => setFailed(true),
+      intro: !!intro,
+      toneMapping: params.get("tm"),
+      bloom: params.get("bloom") !== "0",
     });
     sceneRef.current = controller;
+    // 测试脚本用（量帧时间、截图前摆镜头）
+    if (params.has("showroomDebug")) window.__showroomDebug = controller;
     return () => {
       controller.dispose();
       sceneRef.current = null;
+      if (window.__showroomDebug === controller) delete window.__showroomDebug;
     };
   }, []);
+
+  // 过场视频交接完（或被跳过）：告诉场景可以把地面的灯推上来了（只有烘焙版有这个方法）
+  useEffect(() => {
+    if (introDone) sceneRef.current?.introDone?.();
+  }, [introDone]);
 
   useEffect(() => sceneRef.current?.setPaint(paint), [paint]);
   useEffect(() => sceneRef.current?.setRim(rim), [rim]);
