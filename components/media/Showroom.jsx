@@ -98,7 +98,7 @@ function Swatches({ options, value, onChange, dark }) {
 }
 
 // ---- 过场视频 ----
-const INTRO_FPS = 24;
+const INTRO_FPS = 24; // 时间轴的单位：下面的"帧"都按 24 fps 算（视频本身是 60 fps）
 const HANDOFF_MS = 200; // 视频 → 画布的交叉淡化
 const CANVAS_SETTLE_MS = 550; // 场景就绪后画布在视频下面淡入（500 ms），淡完才交接
 const INTRO_STALL_MS = 4000; // 这么久还没开始播（网络太慢 / 不让自动播放）就放弃视频

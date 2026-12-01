@@ -1096,10 +1096,41 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
   camera.position.set(6, 1.2, 9);
   controls.target.set(-0.5, -0.4, 0);
 
-  loadCarAssets(onProgress)
-    .then((assets) => {
+  // 第一次把车画出来要编译几十个 shader、上传全部贴图，一口气做完会卡住主线程一秒多，
+  // 正在播的过场视频也跟着掉帧。所以先预热：shader 并行编译（不阻塞），贴图每帧只传一点，都好了才开始画。
+  // 预热期间整个场景暂停渲染（画布这时还是透明的）；不能只把车藏起来，车灯的光源挂在车上，
+  // 藏起来编译出的 shader 少算这几盏灯，显示时又得全部重编
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  let warming = false;
+  const warmUp = async (car) => {
+    await nextFrame();
+    await renderer.compileAsync(scene, camera);
+    const textures = new Set();
+    car.traverse((node) => {
+      if (!node.isMesh) return;
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+        for (const value of Object.values(material)) if (value?.isTexture && value !== scene.environment) textures.add(value);
+      }
+    });
+    let frameStart = performance.now();
+    for (const texture of textures) {
       if (disposed) return;
+      renderer.initTexture(texture);
+      if (performance.now() - frameStart > 4) {
+        await nextFrame();
+        frameStart = performance.now();
+      }
+    }
+    await nextFrame();
+  };
+
+  loadCarAssets(onProgress)
+    .then(async (assets) => {
+      if (disposed) return;
+      warming = true;
       useStudioEnvironment(assets.envMap);
+      await nextFrame(); // 分几帧做，每一段都短
+      if (disposed) return;
       carHandle = buildCar(assets);
       applyEnvMap();
       carHandle.setPaint(pending.paint);
@@ -1124,6 +1155,8 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
       groundShadow = createGroundShadow(renderer, carHandle.car, { size: 10, far: 1.4, darkness: 2.4, blur: 4.5 });
       groundShadow.group.position.y = GROUND_Y - CAR_POSITION.y + 0.002;
       pivot.add(groundShadow.group);
+      await nextFrame();
+      if (disposed) return;
       bakeShadow();
 
       scene.updateMatrixWorld(true);
@@ -1131,6 +1164,11 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
       carLength = L;
       controls.minDistance = 0.32 * L;
       jumpTo(pendingView);
+      return warmUp(carHandle.car);
+    })
+    .then(() => {
+      if (disposed || !carHandle) return;
+      warming = false;
       onReady?.();
     })
     .catch((error) => onError?.(error));
@@ -1188,7 +1226,7 @@ export function createCarScene(canvas, { onReady, onProgress, onError, onUserInt
     controls.autoRotate = autoRotate && !flight && !reduceMotion && shiftGoal === 0; // 看参数时不转，免得车跑到面板下面
     controls.update(delta);
 
-    renderer.render(scene, camera);
+    if (!warming) renderer.render(scene, camera);
     rafId = requestAnimationFrame(tick);
   };
 
