@@ -4,9 +4,20 @@ import React, { useCallback, useEffect, useRef, useState, memo } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence } from "framer-motion";
 
-// Showroom（three.js + 3D 模型）只在点开时才加载；首页卡片放的是同一台 Lexus 在 Blender（Cycles）里渲染的 60 秒雨夜短片
-const loadShowroom = () => import("./Showroom");
-const Showroom = dynamic(loadShowroom, { ssr: false });
+// Showroom 只在点开时才加载；首页卡片放的是同一台 Lexus 在 Blender（Cycles）里渲染的 60 秒雨夜短片
+// 宽屏（宽高比 ≥ 1.25）：Showroom 的画面是 UE5 预渲染的图片 / 视频（Showroom.jsx）。
+// 手机 / 竖屏：保持原来的 three.js 实时版（ShowroomThree.jsx）和原来的过场视频，不下载任何预渲染素材。
+// 宽屏上 three.js 版只留作后备：图片加载失败时才换上去（把开关关掉就只显示 "Failed to load"）；
+// 网址带 ?showroom=three 可以直接看旧版，方便对比
+const THREE_FALLBACK = true;
+const loadPrerendered = () => import("./Showroom");
+const loadThree = () => import("./ShowroomThree");
+const Showroom = dynamic(loadPrerendered, { ssr: false });
+const ShowroomThree = dynamic(loadThree, { ssr: false });
+const forceThree = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("showroom") === "three";
+// 和 configurator.js 的 isWideScreen 同一条线（这里不 import，免得把播放器打进首页的包）
+const wantsThree = () => forceThree() || window.innerWidth / Math.max(window.innerHeight, 1) < 1.25;
+const loadShowroom = () => (wantsThree() ? loadThree() : loadPrerendered());
 
 const MODEL_PAGE =
   "https://sketchfab.com/3d-models/lexus-lc-500-wald-sports-line-wwwvecarzcom-120879ad2666438b86d080dcf26621fa";
@@ -26,15 +37,16 @@ const SOURCES = {
   ],
 };
 
-// Enter Showroom 的过场视频（UE 渲染，4 秒 60 fps，最后一帧和 Showroom 的 Overview 机位对齐）。文件名同样带版本号
+// Enter Showroom 的过场视频（UE 渲染，4 秒 60 fps）。文件名同样带版本号
+// 横屏 v4：最后一帧就是预渲染 Showroom 转盘的第 0 帧；竖屏 v3：原来的版本，最后一帧和 three.js 版的 Overview 机位对齐
 const INTROS = {
   // 横屏（宽高比 ≥ 1.5）：1920×1080
   wide: {
     aspect: 1920 / 1080,
-    poster: "/static/showroom-intro-v3-16x9-poster.webp",
+    poster: "/static/showroom-intro-v4-16x9-poster.webp",
     sources: [
-      { src: "/static/showroom-intro-v3-16x9.av1.mp4", type: 'video/mp4; codecs="av01.0.09M.08"' },
-      { src: "/static/showroom-intro-v3-16x9.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
+      { src: "/static/showroom-intro-v4-16x9.av1.mp4", type: 'video/mp4; codecs="av01.0.09M.08"' },
+      { src: "/static/showroom-intro-v4-16x9.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
     ],
   },
   // 手机竖屏（宽高比 < 0.75）：1080×2340
@@ -67,7 +79,8 @@ function pickIntro() {
   const conn = navigator.connection;
   if (conn?.saveData || /(^|-)(2g|3g)$/.test(conn?.effectiveType || "")) return null;
   const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-  return aspect < 0.75 ? INTROS.tall : aspect >= 1.5 ? INTROS.wide : null;
+  // 横屏视频是接预渲染版的；强制看 three.js 旧版（?showroom=three）时不放
+  return aspect < 0.75 ? INTROS.tall : aspect >= 1.5 && !forceThree() ? INTROS.wide : null;
 }
 
 // 鼠标移到按钮上时先把过场视频拉进缓存，点下去就能立刻播
@@ -104,6 +117,7 @@ const Car = memo(function Car() {
   const [videoReady, setVideoReady] = useState(false);
   const [showroomOpen, setShowroomOpen] = useState(false);
   const [intro, setIntro] = useState(null);
+  const [legacy, setLegacy] = useState(false); // 用旧的 three.js 版 Showroom
   const [inView, setInView] = useState(false);
   const loadedRef = useRef(false);
 
@@ -138,6 +152,7 @@ const Car = memo(function Car() {
   }, [showroomOpen, inView, videoReady]);
 
   const closeShowroom = useCallback(() => setShowroomOpen(false), []);
+  const fallBack = useCallback(() => setLegacy(true), []);
 
   return (
     <>
@@ -166,6 +181,7 @@ const Car = memo(function Car() {
           type="button"
           onClick={() => {
             setIntro(pickIntro());
+            setLegacy(wantsThree());
             setShowroomOpen(true);
           }}
           onPointerEnter={preloadShowroom}
@@ -188,7 +204,14 @@ const Car = memo(function Car() {
         </a>
       </div>
 
-      <AnimatePresence>{showroomOpen && <Showroom key="showroom" intro={intro} onClose={closeShowroom} />}</AnimatePresence>
+      <AnimatePresence>
+        {showroomOpen &&
+          (legacy ? (
+            <ShowroomThree key="showroom-three" intro={intro === INTROS.tall ? intro : null} onClose={closeShowroom} />
+          ) : (
+            <Showroom key="showroom" intro={intro} onClose={closeShowroom} onFallback={THREE_FALLBACK ? fallBack : null} />
+          ))}
+      </AnimatePresence>
     </>
   );
 });

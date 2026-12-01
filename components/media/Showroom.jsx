@@ -1,19 +1,19 @@
 "use client";
 
 /**
- * 全屏 3D Showroom（参考 3DVista 的汽车展示页）
- * - 左侧：分区导航（镜头飞到预设机位，背景有大号水印标题）
- * - 右侧：车漆 / 轮毂 / 内饰 / 车灯 / 车门
- * - 键盘：A / D 打方向，S 刹车（W 暂时不用）
- * - 左下：白天/夜晚、隐藏界面、自动旋转
- * - 鼠标拖拽环绕、滚轮缩放（有距离和角度限制）；Esc 或右上角关闭
- * - 进场：可选的过场视频盖在最上面播放（模型在下面照常加载），播完且场景就绪后淡出交接给画布
+ * 全屏 Showroom（参考车厂官网的配置器）：画面全部是 UE5 预渲染的图片 / 视频，见 configurator.js
+ * - 左侧：分区导航（播一段 UE 镜头到预设机位，背景有大号水印标题）
+ * - 右侧：车漆 / 车灯 / 车门
+ * - 左下：隐藏界面、自动旋转
+ * - 左右拖动 = 360° 转车；Esc 或右上角关闭
+ * - 进场：可选的过场视频盖在最上面播放，最后一帧就是转盘第 0 帧，播完且图片就绪后淡出交接给画布
+ * - 图片加载失败时由 car.jsx 退回旧的 three.js 版（ShowroomThree.jsx）
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Armchair, Disc3, DoorClosed, DoorOpen, Eye, EyeOff, Lightbulb, Moon, Paintbrush, RotateCw, Sun, X } from "lucide-react";
-import { createCarScene, DEFAULT_INTERIOR, DEFAULT_PAINT, DEFAULT_RIM, INTERIORS, PAINTS, RIMS, VIEWS, viewDistanceFactor } from "./carScene";
+import { DoorClosed, DoorOpen, Eye, EyeOff, Lightbulb, Paintbrush, RotateCw, X } from "lucide-react";
+import { createConfigurator, DEFAULT_PAINT, fitRect, PAINTS, pickSet, VIEWS } from "./configurator";
 
 const SECTION_LABELS = {
   overview: "Overview",
@@ -24,8 +24,7 @@ const SECTION_LABELS = {
 };
 
 const SECTION_CAPTIONS = {
-  overview: "Drag to orbit · scroll to zoom",
-  wheels: "Pick a wheel finish on the right",
+  overview: "Drag to rotate",
   lights: "Headlights on",
   rear: "JKERORO",
 };
@@ -43,10 +42,8 @@ const SPECS = [
   ["Weight", "1,935 kg"],
 ];
 
-const BACKGROUNDS = {
-  night: "radial-gradient(120% 100% at 30% 15%, #8d8d92 0%, #5f5f64 45%, #2c2c30 100%)",
-  day: "radial-gradient(120% 100% at 50% 20%, #ffffff 0%, #ececee 45%, #c9c9ce 100%)",
-};
+// 和 UE 影棚的背景同一个渐变：图片铺不满视口时（很窄的窗口）露出来的就是它
+const BACKGROUND = "radial-gradient(120% 100% at 30% 15%, #8d8d92 0%, #5f5f64 45%, #2c2c30 100%)";
 
 function ToolButton({ active, label, onClick, children, dark }) {
   return (
@@ -103,12 +100,12 @@ const HANDOFF_MS = 200; // 视频 → 画布的交叉淡化
 const CANVAS_SETTLE_MS = 550; // 场景就绪后画布在视频下面淡入（500 ms），淡完才交接
 const INTRO_STALL_MS = 4000; // 这么久还没开始播（网络太慢 / 不让自动播放）就放弃视频
 
-// 视频的高度对应视口高度（three.js 的垂直 FOV 固定），再按镜头距离系数修正，让车和 Showroom 里一样大；居中摆放。
-// 没盖住的部分（超宽屏的两侧、比视频更瘦长的手机的上下）露出下面的 Showroom，视频边缘用渐隐遮罩过渡
+// 视频和 Showroom 的图片是同一个机位、同样的高度（只是图片左右更宽），所以视频的高度 = 图片在视口里的高度，居中摆放，
+// 车的大小和位置就和下面的画布完全重合。没盖住的部分（超宽屏的两侧）露出下面的 Showroom，视频边缘用渐隐遮罩过渡
 function introBox(aspect) {
   const W = window.innerWidth;
   const H = window.innerHeight;
-  const height = (H * viewDistanceFactor(aspect)) / viewDistanceFactor(W / Math.max(H, 1));
+  const height = fitRect(pickSet(W, H), W, H).h;
   const width = height * aspect;
   const masks = [];
   if (W - width > 2) masks.push("linear-gradient(to right, transparent, #000 10%, #000 90%, transparent)");
@@ -215,8 +212,11 @@ function IntroVideo({ intro, ready, fading, onHandoff, onAbort, onSkip }) {
   );
 }
 
-export default function Showroom({ onClose, intro = null }) {
+export default function Showroom({ onClose, onFallback = null, intro = null }) {
   const canvasRef = useRef(null);
+  const overlayRef = useRef(null);
+  const onFallbackRef = useRef(onFallback);
+  onFallbackRef.current = onFallback;
   const sceneRef = useRef(null);
   const closeRef = useRef(null);
 
@@ -225,18 +225,18 @@ export default function Showroom({ onClose, intro = null }) {
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState("overview");
   const [paint, setPaint] = useState(DEFAULT_PAINT);
-  const [rim, setRim] = useState(DEFAULT_RIM);
   const [lights, setLights] = useState(false);
   const [doors, setDoors] = useState(false);
-  const [interior, setInterior] = useState(DEFAULT_INTERIOR);
-  const [day, setDay] = useState(false);
+  const [titleOk, setTitleOk] = useState(false); // 车的轮廓图就绪：水印标题可以放在车后面
+  // 横屏素材 / 竖屏素材：窗口比例跨过分界线时换一套（播放器重建）
+  const [setName, setSetName] = useState(() => pickSet(window.innerWidth, window.innerHeight));
   const [autoRotate, setAutoRotate] = useState(false); // 默认不自动旋转
   const [uiHidden, setUiHidden] = useState(false);
-  const [panel, setPanel] = useState(null); // "paint" | "rim" | null
+  const [panel, setPanel] = useState(null); // "paint" | null
   // 过场视频："playing" 盖在最上面播放 → "fading" 淡出交接 → "done"（没有视频时一开始就是 done）
   const [introPhase, setIntroPhase] = useState(intro ? "playing" : "done");
 
-  const dark = !day;
+  const dark = true; // 只有夜晚影棚
   const introDone = introPhase === "done";
 
   const handoffIntro = useCallback(() => setIntroPhase((phase) => (phase === "playing" ? "fading" : phase)), []);
@@ -257,65 +257,45 @@ export default function Showroom({ onClose, intro = null }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const controller = createCarScene(canvas, {
-      mode: "showroom",
+    const controller = createConfigurator(canvas, overlayRef.current, {
+      setName,
       onReady: () => setReady(true),
       onProgress: (p) => setProgress(p),
-      onError: () => setFailed(true),
+      onError: () => (onFallbackRef.current ? onFallbackRef.current() : setFailed(true)),
+      // 播放器自己改了目标（比如在别的视角拖动 = 回到 Overview、去别的视角 = 先关门）时同步界面
+      onChange: (state) => {
+        setView(state.view);
+        setDoors(state.doors);
+      },
+      onTitle: setTitleOk,
     });
     sceneRef.current = controller;
+    window.__showroom = controller; // 测试脚本用
     return () => {
       controller.dispose();
       sceneRef.current = null;
+      if (window.__showroom === controller) delete window.__showroom;
+      setReady(false);
+      setTitleOk(false);
+      setView("overview");
+      setDoors(false);
     };
-  }, []);
+  }, [setName]);
 
-  useEffect(() => sceneRef.current?.setPaint(paint), [paint]);
-  useEffect(() => sceneRef.current?.setRim(rim), [rim]);
-  useEffect(() => sceneRef.current?.setLights(lights), [lights]);
-  useEffect(() => sceneRef.current?.setDoors(doors), [doors]);
-  useEffect(() => sceneRef.current?.setInterior(interior), [interior]);
-
-  // ---- 键盘：A / D 打方向，S 刹车；W 先不做（以后可以加前进） ----
   useEffect(() => {
-    const held = new Set();
-    const apply = () => {
-      sceneRef.current?.setSteerInput((held.has("a") ? 1 : 0) - (held.has("d") ? 1 : 0));
-      sceneRef.current?.setBrake(held.has("s"));
-    };
-    const isTyping = (event) => /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName ?? "") || event.target?.isContentEditable;
-    const onDown = (event) => {
-      const key = event.key.toLowerCase();
-      if (!["a", "d", "s"].includes(key) || event.metaKey || event.ctrlKey || event.altKey || isTyping(event)) return;
-      event.preventDefault();
-      held.add(key);
-      apply();
-    };
-    const onUp = (event) => {
-      const key = event.key.toLowerCase();
-      if (!held.delete(key)) return;
-      apply();
-    };
-    // 窗口失焦时松开所有键，避免方向一直打着
-    const onBlur = () => {
-      held.clear();
-      apply();
-    };
-    window.addEventListener("keydown", onDown);
-    window.addEventListener("keyup", onUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onDown);
-      window.removeEventListener("keyup", onUp);
-      window.removeEventListener("blur", onBlur);
-    };
+    const onResize = () => setSetName(pickSet(window.innerWidth, window.innerHeight));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
-  useEffect(() => sceneRef.current?.setDay(day), [day]);
-  useEffect(() => sceneRef.current?.setAutoRotate(autoRotate), [autoRotate]);
+
+  useEffect(() => sceneRef.current?.setPaint(paint), [paint, setName]);
+  useEffect(() => sceneRef.current?.setLights(lights), [lights, setName]);
+  useEffect(() => sceneRef.current?.setDoors(doors), [doors, setName]);
+  useEffect(() => sceneRef.current?.setAutoRotate(autoRotate), [autoRotate, setName]);
 
   const goTo = useCallback((name) => {
     setView(name);
-    setPanel(name === "wheels" ? "rim" : null);
+    setPanel(null);
     if (name === "lights") setLights(true);
     sceneRef.current?.goTo(name);
   }, []);
@@ -347,33 +327,13 @@ export default function Showroom({ onClose, intro = null }) {
       aria-modal="true"
       aria-label="Lexus LC 500 Showroom"
       className="fixed inset-0 z-[200] overflow-hidden select-none"
-      style={{ background: BACKGROUNDS[day ? "day" : "night"], transition: "background 0.6s ease" }}
+      style={{ background: BACKGROUND }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: intro ? 0.2 : 0.45 }}
     >
-      {/* 大号水印标题（在车后面） */}
-      <AnimatePresence mode="wait">
-        {live && (
-          <motion.div
-            key={view}
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-0 top-[14%] sm:top-[10%] text-center font-black uppercase leading-none tracking-tight whitespace-nowrap ${
-              dark ? "text-white/[0.09]" : "text-black/[0.06]"
-            }`}
-            style={{ fontSize: "clamp(56px, 13vw, 220px)" }}
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -24 }}
-            transition={{ duration: 0.6 }}
-          >
-            {SECTION_LABELS[view]}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 3D 画布 */}
+      {/* 画布：UE 渲染的画面（铺满） */}
       <div className="absolute inset-0">
         <canvas
           ref={canvasRef}
@@ -381,6 +341,31 @@ export default function Showroom({ onClose, intro = null }) {
           style={{ touchAction: "none" }}
         />
       </div>
+
+      {/* 大号水印标题：夹在两层画布中间，上面那层只画车，所以标题看起来在车后面。播镜头片段时（没有轮廓图）先藏起来 */}
+      <div className="pointer-events-none absolute inset-0 transition-opacity duration-200" style={{ opacity: titleOk ? 1 : 0 }}>
+        <AnimatePresence mode="wait">
+          {live && (
+            <motion.div
+              key={view}
+              aria-hidden="true"
+              className="absolute inset-x-0 top-[14%] sm:top-[10%] text-center font-black uppercase leading-none tracking-tight whitespace-nowrap text-white/[0.09]"
+              style={{ fontSize: "clamp(56px, 13vw, 220px)" }}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -24 }}
+              transition={{ duration: 0.6 }}
+            >
+              {SECTION_LABELS[view]}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+      <canvas
+        ref={overlayRef}
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 block w-full h-full transition-opacity duration-200 ${live && titleOk ? "opacity-100" : "opacity-0"}`}
+      />
 
       {/* 加载 */}
       <AnimatePresence>
@@ -470,29 +455,18 @@ export default function Showroom({ onClose, intro = null }) {
 
             {/* 右侧：工具栏 */}
             <div className="pointer-events-auto absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 flex flex-col items-end gap-3">
-              {[
-                { key: "paint", label: "Paint", icon: <Paintbrush className="w-[18px] h-[18px]" /> },
-                { key: "rim", label: "Wheels", icon: <Disc3 className="w-[18px] h-[18px]" /> },
-                { key: "interior", label: "Interior", icon: <Armchair className="w-[18px] h-[18px]" /> },
-              ].map((tool) => (
-                <div key={tool.key} className="flex items-center gap-2">
-                  <AnimatePresence>
-                    {panel === tool.key && (
-                      <motion.div initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }}>
-                        <Swatches
-                          dark={dark}
-                          options={{ paint: PAINTS, rim: RIMS, interior: INTERIORS }[tool.key]}
-                          value={{ paint, rim, interior }[tool.key]}
-                          onChange={{ paint: setPaint, rim: setRim, interior: setInterior }[tool.key]}
-                        />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                  <ToolButton dark={dark} label={tool.label} active={panel === tool.key} onClick={() => setPanel(panel === tool.key ? null : tool.key)}>
-                    {tool.icon}
-                  </ToolButton>
-                </div>
-              ))}
+              <div className="flex items-center gap-2">
+                <AnimatePresence>
+                  {panel === "paint" && (
+                    <motion.div initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }}>
+                      <Swatches dark={dark} options={PAINTS} value={paint} onChange={setPaint} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+                <ToolButton dark={dark} label="Paint" active={panel === "paint"} onClick={() => setPanel(panel === "paint" ? null : "paint")}>
+                  <Paintbrush className="w-[18px] h-[18px]" />
+                </ToolButton>
+              </div>
               <ToolButton dark={dark} label={lights ? "Lights off" : "Lights on"} active={lights} onClick={() => setLights(!lights)}>
                 <Lightbulb className="w-[18px] h-[18px]" />
               </ToolButton>
@@ -548,11 +522,6 @@ export default function Showroom({ onClose, intro = null }) {
               )}
             </AnimatePresence>
 
-            {/* 键盘提示（桌面） */}
-            <p className={`hidden md:block absolute bottom-3 sm:bottom-4 inset-x-0 text-center text-[10px] uppercase tracking-[0.25em] ${textSub}`}>
-              A / D steer · S brake
-            </p>
-
             {/* 底部提示 */}
             <AnimatePresence mode="wait">
               {SECTION_CAPTIONS[view] && (
@@ -593,12 +562,9 @@ export default function Showroom({ onClose, intro = null }) {
         )}
       </AnimatePresence>
 
-      {/* 左下：白天/夜晚、隐藏界面、自动旋转（隐藏界面时也保留这一组） */}
+      {/* 左下：隐藏界面、自动旋转（隐藏界面时也保留这一组） */}
       {live && (
         <div className="absolute left-4 bottom-3 sm:left-10 sm:bottom-8 z-10 flex items-center gap-2">
-          <ToolButton dark={dark} label={day ? "Night mode" : "Day mode"} active={false} onClick={() => setDay(!day)}>
-            {day ? <Moon className="w-[18px] h-[18px]" /> : <Sun className="w-[18px] h-[18px]" />}
-          </ToolButton>
           <ToolButton dark={dark} label={uiHidden ? "Show interface" : "Hide interface"} active={uiHidden} onClick={() => setUiHidden(!uiHidden)}>
             {uiHidden ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
           </ToolButton>
