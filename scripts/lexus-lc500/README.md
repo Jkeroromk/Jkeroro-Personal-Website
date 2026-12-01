@@ -93,3 +93,31 @@ python3 scripts/lexus-lc500/build_glb.py public/static/lexus-lc500.glb <Sketchfa
 - 城市：KitBash3D Neo City
 
 以前的 911 循环视频已经从 repo 删掉。
+
+## 烘焙版 Showroom（宽屏）
+
+宽屏（宽 ≥ 900 px 且宽高比 ≥ 1.25）用 `components/media/carSceneBaked.js`，手机 / 竖屏仍然是上面的 `carScene.js`（没有改动）。网址加 `?showroom=live` / `?showroom=baked` 可以强制某一版来对比。
+
+和原版的区别：
+
+- **光照烘焙进贴图**：Blender（Cycles）给整台车加了第二套 UV，烘焙了与车漆无关的灰度光照，所以换车漆仍然是即时的
+  - `sky`：天空可见度（带反弹的 AO）。乘在环境光的漫反射和反射上，轮拱、车底、内饰、缝隙里不再"漏光"
+  - `key`：原来那盏带阴影的顶部聚光灯（位置、角度一样，改成大面积柔光）。实时阴影整个去掉了
+  - `head`：车灯照在车头前地面上的光斑（只有地面有）
+  - 关门 / 开门各烘一套，开门动画时两套之间渐变；开门那套在车显示出来之后才后台加载
+- **地面**：接触阴影、顶灯的光池和车的影子都是烘焙的（原来是运行时渲染深度再模糊）
+- **后处理**（`showroomPostFX.js`）：半浮点 HDR + 4× MSAA → bloom → ACES tone mapping，保留透明画布。帧时间连续偏慢会自动降低渲染分辨率（流畅优先）
+- **车灯**：灯体发光 + bloom，地面光斑来自烘焙；去掉了原来的体积光锥（会把背景照亮）
+- **模型**：`public/static/showroom-baked/v1/lexus-lc500-lm.glb`，Draco + WebP，约 4.3 MB（原版 14 MB）。Draco 解码器在 `public/draco-r172/`（从 three r172 复制，升级 three 时一起换，文件夹名带版本号）
+
+重新烘焙（约 3.5 分钟，RTX 5070 Ti；不能和 Unreal Editor 同时开）：
+
+```bash
+KB_IMGQ=72 KB_POSQ=13 KB_UVQ=13 KB_EXT2X=1 blender -b --python scripts/lexus-lc500/bake_lightmaps.py -- public/static/lexus-lc500.glb <bakeDir> 2048 256 all
+python scripts/lexus-lc500/compose_lightmaps.py <bakeDir> <outDir> 72
+# <bakeDir>/car-lm.glb -> public/static/showroom-baked/vN/lexus-lc500-lm.glb，<outDir>/*.webp -> 同一个文件夹
+```
+
+模型和贴图必须来自同一次烘焙（UV 是一起生成的）。换了文件要升版本号（`BAKED` 常量），因为静态文件是一年的 immutable 缓存。
+
+烘焙时踩过的坑（脚本里都有注释）：模型有些面的朝向是反的，所以正反两面各烘一次取亮的；Smart UV Project 要按硬边拆开（导入时不合并顶点），否则后视镜会和车门叠在同一块 UV 上；有损 WebP 会把 RGB 三个通道互相串色，所以每个通道单独存一张灰度图。
