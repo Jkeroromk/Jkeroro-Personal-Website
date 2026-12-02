@@ -6,7 +6,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 
 export function useVolume() {
-  const [volume, setVolume] = useState(10) // 0-150
+  const [volume, setVolume] = useState(30) // 0-150，默认 30（原始音量的 30%）
   const [isMuted, setIsMuted] = useState(false)
   const audioContextRef = useRef<AudioContext | null>(null)
   const gainNodeRef = useRef<GainNode | null>(null)
@@ -32,6 +32,11 @@ export function useVolume() {
         window.addEventListener('pointerdown', wake, true)
         window.addEventListener('keydown', wake, true)
       }
+      // 浏览器允许 <audio> 自动播放时（比如同一会话再次进入），AudioContext 一般也允许唤醒；
+      // 不唤醒的话声音经过 Web Audio 会是静音的
+      audioElement.addEventListener('play', () => {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+      })
       gainNodeRef.current = audioContextRef.current.createGain()
       gainNodeRef.current.connect(audioContextRef.current.destination)
 

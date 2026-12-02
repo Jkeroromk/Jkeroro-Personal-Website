@@ -228,6 +228,60 @@ async function searchQQMusic(title: string, artist: string): Promise<string | nu
   }
 }
 
+// 网易云歌手照片：整首歌各平台都查不到时（比如只在短视频平台发过的翻唱），
+// 用歌手本人的照片当封面，总比空白好，也不会贴成别人的专辑
+const NETEASE_DEFAULT_AVATAR = '5639395138885805' // 没上传照片的歌手统一用的默认头像
+async function searchNeteaseArtist(artist: string): Promise<string | null> {
+  if (!artist) return null
+  try {
+    const url = new URL('https://music.163.com/api/cloudsearch/pc')
+    url.searchParams.set('s', artist)
+    url.searchParams.set('type', '100') // 100 = 歌手
+    url.searchParams.set('limit', '5')
+
+    const res = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { Referer: 'https://music.163.com/', 'User-Agent': 'Mozilla/5.0' },
+      ...NO_CACHE,
+    })
+    if (!res.ok) return null
+
+    const data = await res.json()
+    const artists: { name?: string; alias?: string[]; picUrl?: string; img1v1Url?: string }[] =
+      Array.isArray(data?.result?.artists) ? data.result.artists : []
+    const a = normalize(artist)
+    // 歌手名要完全对上（含别名），只是「包含」容易认错人
+    const hit = artists.find(x => [x.name || '', ...(x.alias || [])].some(n => normalize(n) === a))
+    const pic = [hit?.picUrl, hit?.img1v1Url].find(u => u && !u.includes(NETEASE_DEFAULT_AVATAR))
+    return pic ? `${pic.replace(/^http:/, 'https:')}?param=500y500` : null
+  } catch {
+    return null
+  }
+}
+
+// 去掉版本 / 合作 / 出处之类的后缀，用于第二轮搜索：
+// 「My Jealousy 粤语版」→「My Jealousy」，「xx (Live)」「xx [from GTAVI]」「xx - Remix」「xx（翻自 yy）」同理
+function stripVersion(title: string): string {
+  return title
+    .replace(/[（(【[][^）)】\]]*[）)】\]]/g, ' ')
+    .replace(/\s[-–—]\s.*$/, ' ')
+    .replace(/\s*(粤语版|粵語版|国语版|國語版|live版|现场版|伴奏版?|女声版|男声版|dj版|抖音版|完整版|剪辑版|加速版|降调版|升调版|翻唱版?)\s*$/i, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// 按曲目找专辑封面：官方接口优先：iTunes 美区 → iTunes 台区 → Deezer；
+// 再用华语曲库兜底：网易云 → QQ 音乐（非官方接口，可能被风控，所以放最后）
+async function searchTrackArtwork(title: string, artist: string): Promise<string | null> {
+  return (
+    (await searchItunes(title, artist, 'US')) ??
+    (await searchItunes(title, artist, 'TW')) ??
+    (await searchDeezer(title, artist)) ??
+    (await searchNetease(title, artist)) ??
+    (await searchQQMusic(title, artist))
+  )
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const title = searchParams.get('title') || ''
@@ -238,15 +292,15 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // 官方接口优先：iTunes 美区 → iTunes 台区 → Deezer；
-    // 再用华语曲库兜底：网易云 → QQ 音乐（非官方接口，可能被风控，所以放最后）
-    const artwork =
-      (await searchItunes(title, artist, 'US')) ??
-      (await searchItunes(title, artist, 'TW')) ??
-      (await searchDeezer(title, artist)) ??
-      (await searchNetease(title, artist)) ??
-      (await searchQQMusic(title, artist))
+    let artwork = await searchTrackArtwork(title, artist)
+    // 原名查不到：去掉「粤语版」「(Live)」这类后缀再查一次（歌手照样要对上）
+    const cleaned = stripVersion(title)
+    if (!artwork && cleaned && cleaned !== title) artwork = await searchTrackArtwork(cleaned, artist)
     if (artwork) return NextResponse.json({ artwork })
+
+    // 还是没有：用歌手照片
+    const artistPhoto = await searchNeteaseArtist(artist)
+    if (artistPhoto) return NextResponse.json({ artwork: artistPhoto, source: 'artist' })
 
     return NextResponse.json({ found: false })
   } catch (error) {
