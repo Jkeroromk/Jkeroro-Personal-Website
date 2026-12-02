@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
+export const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'zzou2000@gmail.com').toLowerCase()
+
 /**
- * Validates the Bearer token in the Authorization header.
- * Returns null if authenticated, or a 401 NextResponse if not.
+ * 后台接口专用：验证 Authorization 里的 Bearer token，并且必须是管理员本人。
+ *
+ * 以前只检查「token 是否有效」，任何在 Supabase 注册过的账号都能调用后台接口。
+ * 现在还要求邮箱等于 ADMIN_EMAIL（Vercel 环境变量，没设置时用下面的默认值）且邮箱已验证。
+ *
+ * Returns null if the caller is the admin, otherwise a 401/403 NextResponse.
  *
  * Usage in API route:
  *   const authError = await requireAuth(request)
@@ -33,7 +39,11 @@ export async function requireAuth(request: NextRequest): Promise<NextResponse | 
     if (error || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    return null // authenticated
+    // 只有管理员本人（且邮箱已验证）才能通过
+    if (user.email?.toLowerCase() !== ADMIN_EMAIL || !user.email_confirmed_at) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    return null // admin
   } catch {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }

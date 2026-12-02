@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth } from '@/lib/requireAuth'
 import { prisma } from '@/lib/prisma'
 
 export async function GET() {
@@ -68,7 +69,11 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+  // 只有管理员登录后才能把自己标成「在线」
+  const authError = await requireAuth(request)
+  if (authError) return authError
+
   try {
     // 添加连接超时保护
     const adminStatus = await Promise.race([

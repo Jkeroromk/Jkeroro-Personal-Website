@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useRef } from "react";
 import { supabase } from "./supabase";
+import { getAuthHeaders } from "./lib/auth-client";
 
 const AuthContext = createContext();
 
@@ -90,7 +91,7 @@ export const AuthProvider = ({ children }) => {
         userJustLoggedOut.current = false; // 登录时清除登出标记
         if (adminEmail) {
           // 更新管理员状态（标记为在线）
-          fetch('/api/admin/status', { method: 'POST' })
+          getAuthHeaders().then((headers) => fetch('/api/admin/status', { method: 'POST', headers }))
             .then((response) => {
               if (response.ok) {
                 setIsOnline(true);
@@ -130,7 +131,7 @@ export const AuthProvider = ({ children }) => {
         userJustLoggedOut.current = false; // 登录时清除登出标记
         if (adminEmail) {
           // 更新管理员状态（标记为在线）
-          fetch('/api/admin/status', { method: 'POST' })
+          getAuthHeaders().then((headers) => fetch('/api/admin/status', { method: 'POST', headers }))
             .then((response) => {
               if (response.ok) {
                 setIsOnline(true);
@@ -191,7 +192,7 @@ export const AuthProvider = ({ children }) => {
       if (data.user?.email === 'zzou2000@gmail.com') {
         userJustLoggedOut.current = false; // 登录时清除登出标记
         try {
-          const response = await fetch('/api/admin/status', { method: 'POST' });
+          const response = await getAuthHeaders().then((headers) => fetch('/api/admin/status', { method: 'POST', headers }));
           if (response.ok) {
             setIsOnline(true);
           } else {
