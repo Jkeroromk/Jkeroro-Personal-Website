@@ -737,6 +737,13 @@ export function createVinylScene(container, callbacks = {}) {
 
   function tween(duration, onUpdate, ease = easeInOut) {
     return new Promise((resolve) => {
+      // 标签页在后台时浏览器不跑动画帧：直接跳到终点，免得换唱片卡住、歌一直不开始
+      if (document.hidden) {
+        onUpdate(ease(1))
+        dirty = true
+        resolve()
+        return
+      }
       now = performance.now() / 1000
       tweens.add({ start: now, duration: Math.max(0.001, duration * SPEED), onUpdate, ease, resolve })
       dirty = true
@@ -1122,7 +1129,13 @@ export function createVinylScene(container, callbacks = {}) {
   })
   io.observe(container)
   const onVis = () => {
-    if (!document.hidden) start()
+    if (!document.hidden) return start()
+    // 切到后台：做到一半的动画直接做完
+    for (const tw of [...tweens]) {
+      tweens.delete(tw)
+      tw.onUpdate(tw.ease(1))
+      tw.resolve()
+    }
   }
   document.addEventListener('visibilitychange', onVis)
 

@@ -11,6 +11,7 @@ interface UseAudioPlayerProps {
   isLooping: boolean
   isShuffled: boolean
   audioRef: RefObject<HTMLAudioElement | null>
+  // 一首播完、要接着播下一首时调用；给了就由调用方决定怎么切（3D 唱机要先换唱片再出声），不给就直接切下一首
   onTrackEnd?: () => void
 }
 
@@ -28,6 +29,8 @@ export function useAudioPlayer({
   const playPromiseRef = useRef<Promise<void> | null>(null)
   // 使用 ref 保存播放状态，确保在 ended 事件中能获取到正确的状态
   const isPlayingRef = useRef(false)
+  const onTrackEndRef = useRef(onTrackEnd)
+  onTrackEndRef.current = onTrackEnd
 
   // 安全的播放函数
   const safePlay = useCallback(async () => {
@@ -313,6 +316,10 @@ export function useAudioPlayer({
         // 歌曲播放结束时，如果之前正在播放，切换到下一首并继续播放
         // 使用 ref 来获取播放状态，确保获取到的是播放结束前的状态
         const wasPlaying = isPlayingRef.current
+        if (wasPlaying && onTrackEndRef.current) {
+          onTrackEndRef.current()
+          return
+        }
         skipTrack(1, wasPlaying)
       }
     }

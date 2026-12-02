@@ -44,6 +44,8 @@ export default function MusicPlayer() {
   const [showMiniCard, setShowMiniCard] = useState(false) // 桌面：圆球旁弹出的控制卡片
 
   const audioRef = useRef(null)
+  // 一首播完时怎么切下一首（下面定义：有 3D 唱机时先换唱片再播）
+  const trackEndRef = useRef(null)
 
   const {
     isPlaying,
@@ -62,6 +64,7 @@ export default function MusicPlayer() {
     isLooping,
     isShuffled,
     audioRef,
+    onTrackEnd: () => trackEndRef.current?.(),
   })
 
   const { volume, isMuted, changeVolume, toggleMute, initializeWebAudio, updateVolume } =
@@ -159,6 +162,17 @@ export default function MusicPlayer() {
     if (vinylFailed) return skipTrack(dir, true)
     pickRecord(neighborIndex(dir))
   }, [vinylFailed, skipTrack, pickRecord, neighborIndex])
+
+  // 一首播完：先换唱片、落针，再播下一首（不然歌已经放了两三秒，唱片还在半空）
+  // 标签页在后台时动画不会跑，那就直接切歌
+  trackEndRef.current = () => {
+    const n = tracks?.length || 0
+    if (vinylFailed || n < 2 || (typeof document !== 'undefined' && document.hidden)) {
+      skipTrack(1, true)
+      return
+    }
+    pickRecord(neighborIndex(1))
+  }
 
   const handleSettled = useCallback(({ deck, armDown }) => {
     const i = pendingRef.current
