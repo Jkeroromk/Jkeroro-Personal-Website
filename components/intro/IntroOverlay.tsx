@@ -30,7 +30,7 @@ const AVATAR = {
   celebrating: '/jkeroro-avatar/avatar-celebrating.mp4',
 }
 // 首页首屏会用到的图片，图片那条环等它们解码完
-const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v2-poster.webp']
+const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v3-poster.webp']
 
 const MIN_SHOW = 1400   // 最少显示时间，免得一闪而过
 const MAX_WAIT = 4000   // 最多拦这么久，没加载完的进门后继续

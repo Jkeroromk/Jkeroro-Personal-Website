@@ -61,18 +61,18 @@ python3 scripts/lexus-lc500/build_glb.py public/static/lexus-lc500.glb <Sketchfa
 
 ## 首页视频
 
-首页卡片放的是一段 60 秒的雨夜赛博城市短片（v2，Kero-Bridge task 004 / 018）：从监控画面开始，经过大灯醒来、无人机追车、路口漂移、隧道，最后停在 Showroom 转台上。
+首页卡片放的是一段 60 秒的雨夜赛博城市短片（v3，Kero-Bridge task 004 / 018 / 019；v3 修了尾灯：正红 + 灯罩里的导光条）：从监控画面开始，经过大灯醒来、无人机追车、路口漂移、隧道，最后停在 Showroom 转台上。
 
-- 制作：UE5（Movie Render Queue）渲染，2048×1024、60 fps、带运动模糊。工程在 Jason 本机的 `E:\UE\KeroCinematics`。
+- 制作：UE5（Movie Render Queue）渲染，2048×1024、60 fps、带运动模糊。工程在 Jason 本机的 `E:\UE\KeroCity`（序列 `LS_KF_Chase`）。
 - 第一版（Blender Cycles，30 fps，`lexus-lc500-2k/1200.*.mp4`、`poster-v4`）已从 repo 删除。
 
 ### 文件（`public/static/`，都是 60 fps、无声）
 
 | 文件 | 分辨率 | 编码 | 大小 |
 |---|---|---|---|
-| `lexus-lc500-v2-1200.av1.mp4` | 1200×600 | AV1 10-bit（SVT-AV1，约 0.78 Mbps） | 5.8 MB |
-| `lexus-lc500-v2-1200.h264.mp4` | 1200×600 | H.264 High 5.1 | 10.7 MB |
-| `lexus-lc500-v2-poster.webp` | 2048×1024 | 封面 | 63 KB |
+| `lexus-lc500-v3-1200.av1.mp4` | 1200×600 | AV1 10-bit（SVT-AV1，约 0.78 Mbps） | 5.8 MB |
+| `lexus-lc500-v3-1200.h264.mp4` | 1200×600 | H.264 High 5.1 | 10.7 MB |
+| `lexus-lc500-v3-poster.webp` | 2048×1024 | 封面 | 63 KB |
 
 2K 版（2048×1024）在 NAS 上有，但 Jason 定了所有屏幕都用 1200 AV1，所以不放进网站。
 
