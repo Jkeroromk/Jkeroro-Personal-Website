@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState, memo } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence } from "framer-motion";
 
-// Showroom（three.js + 3D 模型）只在点开时才加载；首页卡片放的是同一台 Lexus 在 Blender（Cycles）里渲染的 60 秒雨夜短片
+// Showroom（three.js + 3D 模型）只在点开时才加载；首页卡片放的是同一台 Lexus 在 UE5 里渲染的 60 秒雨夜短片（v2）
 const loadShowroom = () => import("./Showroom");
 const Showroom = dynamic(loadShowroom, { ssr: false });
 
@@ -12,19 +12,12 @@ const MODEL_PAGE =
   "https://sketchfab.com/3d-models/lexus-lc-500-wald-sports-line-wwwvecarzcom-120879ad2666438b86d080dcf26621fa";
 
 // 视频文件名带版本号：vercel.json 给 .mp4 / .webp 设了一年的 immutable 缓存，换片子必须换文件名
-const POSTER = "/static/lexus-lc500-poster-v4.webp";
-const SOURCES = {
-  // 2048×1024：卡片实际像素（CSS 宽 × devicePixelRatio）够大时用，比如 Retina 屏
-  hi: [
-    { src: "/static/lexus-lc500-2k.av1.mp4", type: 'video/mp4; codecs="av01.0.08M.08"' },
-    { src: "/static/lexus-lc500-2k.h264.mp4", type: 'video/mp4; codecs="avc1.640033"' },
-  ],
-  // 1200×600：手机、普通屏、省流量模式、慢网络
-  lo: [
-    { src: "/static/lexus-lc500-1200.av1.mp4", type: 'video/mp4; codecs="av01.0.05M.08"' },
-    { src: "/static/lexus-lc500-1200.h264.mp4", type: 'video/mp4; codecs="avc1.640032"' },
-  ],
-};
+const POSTER = "/static/lexus-lc500-v2-poster.webp";
+// v2（UE 重制，2:1，60 fps）：Jason 定的是所有屏幕都用 1200×600 的 AV1，不支持 AV1 的浏览器（老 Safari 等）退回同尺寸 H.264
+const SOURCES = [
+  { src: "/static/lexus-lc500-v2-1200.av1.mp4", type: 'video/mp4; codecs="av01.0.08M.10"' },
+  { src: "/static/lexus-lc500-v2-1200.h264.mp4", type: 'video/mp4; codecs="avc1.640033"' },
+];
 
 // Enter Showroom 的过场视频（UE 渲染，4 秒 60 fps，最后一帧和 Showroom 的 Overview 机位对齐）。文件名同样带版本号
 const INTROS = {
@@ -51,14 +44,9 @@ const INTROS = {
 const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-// 选清晰度和编码：AV1 体积小一半左右，浏览器不支持时退回 H.264
+// 选编码：AV1 体积小一半左右，浏览器不支持时退回 H.264
 function pickSource(video) {
-  const conn = navigator.connection;
-  const slow = conn?.saveData || /(^|-)(2g|3g)$/.test(conn?.effectiveType || "");
-  const physicalWidth = video.clientWidth * (window.devicePixelRatio || 1);
-  const tier = !slow && physicalWidth >= 1100 ? "hi" : "lo";
-  const list = SOURCES[tier];
-  return list.find((s) => video.canPlayType(s.type)) ?? list[list.length - 1];
+  return SOURCES.find((s) => video.canPlayType(s.type)) ?? SOURCES[SOURCES.length - 1];
 }
 
 // 按视口比例选过场视频；中间比例（平板）、"减少动态效果"、省流量 / 慢网络都不放，直接进 Showroom
@@ -181,7 +169,7 @@ const Car = memo(function Car() {
           href={MODEL_PAGE}
           target="_blank"
           rel="noopener noreferrer"
-          title='Car: "Lexus LC 500 WALD Sports Line" by VeCarz (Sketchfab), CC BY-NC 4.0, modified (black paint, custom plates). Surveillance camera model by Marcel Schanz, CC BY 4.0. City: KitBash3D Neo City.'
+          title='Car: "Lexus LC 500 WALD Sports Line" by VeCarz (Sketchfab), CC BY-NC 4.0, modified (black paint, custom plates). Surveillance camera model by Marcel Schanz, CC BY 4.0. City: Epic Games City Sample (Unreal Engine).'
           className="absolute bottom-1.5 right-2 text-[9px] leading-none text-white/30 hover:text-white/70 transition-colors"
         >
           Model: Lexus LC 500 WALD by VeCarz · CC BY-NC · CCTV: Marcel Schanz · CC BY
