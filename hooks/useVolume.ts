@@ -32,6 +32,11 @@ export function useVolume() {
         window.addEventListener('pointerdown', wake, true)
         window.addEventListener('keydown', wake, true)
       }
+      // 浏览器允许 <audio> 自动播放时（比如同一会话再次进入），AudioContext 一般也允许唤醒；
+      // 不唤醒的话声音经过 Web Audio 会是静音的
+      audioElement.addEventListener('play', () => {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+      })
       gainNodeRef.current = audioContextRef.current.createGain()
       gainNodeRef.current.connect(audioContextRef.current.destination)
 

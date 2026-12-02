@@ -186,19 +186,24 @@ export default function MusicPlayer() {
   const [vinylZh, setVinylZh] = useState(false)
   useEffect(() => { setVinylZh(isZh()) }, [])
 
+  // <audio> 要等曲目加载完才渲染出来。之前这两个 effect 只在挂载时跑一次，那时还没有 <audio>：
+  // Web Audio 没初始化、音量也没设，一开始其实是浏览器默认的 100% 音量（界面却显示 10），
+  // 要手动调一下音量才会变成真正的 10。所以 <audio> 出现后要再跑一次
+  const hasAudio = !loading && !!tracks?.length
+
   // 初始化 Web Audio API
   useEffect(() => {
     if (audioRef.current) {
       initializeWebAudio(audioRef.current)
     }
-  }, [initializeWebAudio])
+  }, [initializeWebAudio, hasAudio])
 
   // 更新音量
   useEffect(() => {
     if (audioRef.current) {
       updateVolume(volume, audioRef.current)
     }
-  }, [volume, isMuted, updateVolume])
+  }, [volume, isMuted, updateVolume, hasAudio])
 
   // callback ref 模式：节点就绪时才挂 IntersectionObserver
   const [playerNode, setPlayerNode] = useState(null)
@@ -362,6 +367,9 @@ export default function MusicPlayer() {
       {currentTrack?.src && (
         <audio
           ref={audioRef}
+          // 走 Web Audio（音量可以放大到 150%）必须一开始就用 CORS 方式加载，
+          // 否则跨域音频接进 Web Audio 会变成静音（Supabase 存储允许跨域）
+          crossOrigin="anonymous"
           src={currentTrack.src}
           muted={isMuted}
           preload="auto"
