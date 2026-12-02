@@ -28,6 +28,7 @@ const GROOVE_IN = 0.4 // 音轨区内圈
 const SLEEVE_W = 3.15
 const SLEEVE_T = 0.06
 const SLEEVE_TILT = -0.26 // 封套往后靠的角度
+const SLEEVE_SCALE = 1.3 // 唱片架整体放大（封面看得清）；唱片放上转盘时缩回原尺寸
 const SHELF_Z = -2.75
 const OUT_Y = SLEEVE_W + R_RECORD + 0.08 // 唱片完全抽出封套时（封套局部坐标）的中心高度
 
@@ -615,6 +616,7 @@ export function createVinylScene(container, callbacks = {}) {
   function buildItem(t, index) {
     const group = new THREE.Group()
     group.rotation.order = 'YXZ'
+    group.scale.setScalar(SLEEVE_SCALE)
     scene.add(group)
 
     const sleeveCanvas = makeCanvas(512)
@@ -659,6 +661,7 @@ export function createVinylScene(container, callbacks = {}) {
     group.add(record)
     record.position.set(0, SLEEVE_W / 2, 0)
     record.rotation.set(Math.PI / 2, 0, 0)
+    record.scale.set(1, 1, 1)
   }
 
   function applyCover(item, url) {
@@ -726,8 +729,6 @@ export function createVinylScene(container, callbacks = {}) {
       start()
     })
   }
-  const wait = (s) => tween(s, () => {})
-
   // 唱片当前在哪：'deck' | 'sleeve' | 'air'
   const recordOnDeck = () => (deckIndex >= 0 ? items[deckIndex]?.record : null)
 
@@ -749,11 +750,11 @@ export function createVinylScene(container, callbacks = {}) {
   const _local = new THREE.Matrix4()
   const _s = new THREE.Vector3()
   const OUT_LOCAL_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0))
-  function sleeveOutPose(item, pos, quat) {
+  function sleeveOutPose(item, pos, quat, scale = _s) {
     item.group.updateMatrixWorld()
     _local.compose(new THREE.Vector3(0, OUT_Y, 0), OUT_LOCAL_Q, new THREE.Vector3(1, 1, 1))
     _m.multiplyMatrices(item.group.matrixWorld, _local)
-    _m.decompose(pos, quat, _s)
+    _m.decompose(pos, quat, scale)
   }
 
   function platterWorldCenter(out) {
@@ -762,15 +763,20 @@ export function createVinylScene(container, callbacks = {}) {
   }
 
   // 两点之间走一条往上拱的弧线，姿态同步插值；终点可以是会动的（每帧重新算）
+  // 唱片架是放大过的，飞行途中顺便把唱片缩放到目标大小
   function fly(obj, getEnd, duration, arc) {
     const p0 = obj.getWorldPosition(new THREE.Vector3())
     const q0 = obj.getWorldQuaternion(new THREE.Quaternion())
+    const s0 = obj.getWorldScale(new THREE.Vector3())
     scene.attach(obj)
     const p1 = new THREE.Vector3()
     const q1 = new THREE.Quaternion()
+    const s1 = new THREE.Vector3()
     const mid = new THREE.Vector3()
     return tween(duration, (t) => {
-      getEnd(p1, q1)
+      s1.set(1, 1, 1)
+      getEnd(p1, q1, s1)
+      obj.scale.lerpVectors(s0, s1, t)
       mid.lerpVectors(p0, p1, 0.5)
       mid.y = Math.max(p0.y, p1.y) + arc
       // 二次贝塞尔
@@ -824,7 +830,7 @@ export function createVinylScene(container, callbacks = {}) {
         deckIndex = -1
       })
       oldDone = oldLifted.then(async () => {
-        await fly(rec, (p, q) => sleeveOutPose(oldItem, p, q), 0.5, 0.5)
+        await fly(rec, (p, q, sc) => sleeveOutPose(oldItem, p, q, sc), 0.5, 0.5)
         oldItem.group.attach(rec)
         const y1 = rec.position.y
         const x1 = rec.position.x
@@ -928,7 +934,7 @@ export function createVinylScene(container, callbacks = {}) {
       if (!visible) continue
       const hoverTarget = hovered === it.sleeve ? 1 : 0
       it.hover += (hoverTarget - it.hover) * (1 - Math.exp(-dt * 14))
-      it.group.position.set(s * (near * 2.4 + far * 0.6), it.hover * 0.16, SHELF_Z - near * 0.95 - far * 0.05)
+      it.group.position.set(s * (near * 2.85 + far * 0.72), it.hover * 0.16, SHELF_Z - near * 1.05 - far * 0.06)
       it.group.rotation.set(SLEEVE_TILT, -s * near * 1.0, 0)
     }
   }
