@@ -5,17 +5,27 @@
 
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import dynamic from 'next/dynamic'
 import { Play, Pause, SkipBack, SkipForward } from 'lucide-react'
 import { useTracks } from '@/hooks/useTracks'
 import { useAudioPlayer } from '@/hooks/useAudioPlayer'
 import { useVolume } from '@/hooks/useVolume'
-import { useAlbumArt } from '@/hooks/useAlbumArt'
+import { useAlbumArt, useAlbumArts, canvasSafeImageUrl } from '@/hooks/useAlbumArt'
 import { onIntroEnter, readStorage, LANG_KEY } from '@/lib/intro-signal'
 import TrackInfo from './musicPlayer/TrackInfo'
 import PlayerControls from './musicPlayer/PlayerControls'
 import ProgressBar from './musicPlayer/ProgressBar'
 import VolumeControl from './musicPlayer/VolumeControl'
+
+// 3D 黑胶唱机（three.js）单独分包，不拖慢首屏
+const VinylStage = dynamic(() => import('./musicPlayer/VinylStage'), { ssr: false })
+
+function isZh() {
+  if (typeof window === 'undefined') return false
+  const saved = readStorage('local', LANG_KEY)
+  return saved ? saved === 'zh' : /^zh\b/i.test(navigator.languages?.[0] || navigator.language || '')
+}
 
 // 圆形迷你播放器位置：在 Muse 头像（及展开的菜单）上方 12px
 // --nav-stack 由 NavigationBar 测量并写入（头像 + 已展开菜单的总高度）
@@ -39,6 +49,7 @@ export default function MusicPlayer() {
     duration,
     togglePlayPause,
     skipTrack,
+    playTrack,
     formatTime,
     setCurrentTimeValue,
     safePlay,
@@ -57,6 +68,105 @@ export default function MusicPlayer() {
   // 等数据库/实时数据确认过一次（isFresh）再解析封面，避免先闪一下缓存里的旧封面再被替换掉
   const trackForArt = isFresh ? (tracks?.[currentTrackIndex] ?? null) : null
   const resolvedCover = useAlbumArt(trackForArt)
+
+  // ── 3D 黑胶唱机 ──
+  // 唱片架上每张封套都要封面：同样等数据确认过一次再查
+  const allArts = useAlbumArts(isFresh ? tracks : null, currentTrackIndex)
+  const vinylTracks = useMemo(
+    () =>
+      (tracks || []).map((t) => ({
+        id: t.id,
+        title: t.title,
+        subtitle: t.subtitle,
+        cover: canvasSafeImageUrl(allArts[t.id] ?? t.cover ?? null),
+      })),
+    [tracks, allArts]
+  )
+  const [vinylFailed, setVinylFailed] = useState(false)
+  const [focusIndex, setFocusIndex] = useState(null)
+  // 选好唱片、正在放上转盘/落针的那一首；落针之后才真正开始放歌
+  const [pendingIndex, setPendingIndex] = useState(null)
+  const pendingRef = useRef(null)
+  const setPending = useCallback((i) => {
+    pendingRef.current = i
+    setPendingIndex(i)
+  }, [])
+  const playTrackRef = useRef(playTrack)
+  useEffect(() => { playTrackRef.current = playTrack }, [playTrack])
+
+  // 唱片落针要等动画（一两秒），那时已经不算「用户刚点过」。
+  // Safari 要求 <audio> 第一次 play() 必须在点击里同步调用：所以点下去的那一刻先静音 play 一下再暂停，算是解锁
+  const unlockedRef = useRef(false)
+  useEffect(() => { if (isPlaying) unlockedRef.current = true }, [isPlaying])
+  const unlockAudio = useCallback(() => {
+    const a = audioRef.current
+    if (!a || unlockedRef.current || !a.paused) return
+    unlockedRef.current = true
+    const wasMuted = a.muted
+    a.muted = true
+    const p = a.play()
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        if (pendingRef.current !== null) a.pause()
+        a.muted = wasMuted
+      }).catch(() => {
+        a.muted = wasMuted
+        unlockedRef.current = false
+      })
+    } else {
+      a.pause()
+      a.muted = wasMuted
+    }
+  }, [])
+
+  // 选了一张唱片：先停歌，唱机做完换唱片 + 落针动画，再播
+  const pickRecord = useCallback((i) => {
+    if (i === currentTrackIndex && pendingRef.current === null && isPlaying) {
+      togglePlayPause() // 点的就是正在放的那张：暂停
+      return
+    }
+    unlockAudio()
+    if (isPlaying) togglePlayPause()
+    setPending(i)
+  }, [currentTrackIndex, isPlaying, togglePlayPause, unlockAudio, setPending])
+
+  // 播放/暂停：暂停立刻停；播放先落针再出声
+  const handlePlayPause = useCallback(() => {
+    if (vinylFailed) return togglePlayPause()
+    if (pendingRef.current !== null) return setPending(null) // 正在换唱片时再按一下 = 取消
+    if (isPlaying) return togglePlayPause()
+    unlockAudio()
+    setPending(currentTrackIndex)
+  }, [vinylFailed, isPlaying, currentTrackIndex, togglePlayPause, unlockAudio, setPending])
+
+  const neighborIndex = useCallback((dir) => {
+    const n = tracks?.length || 0
+    if (n < 2) return currentTrackIndex
+    if (isShuffled) {
+      let r
+      do { r = Math.floor(Math.random() * n) } while (r === currentTrackIndex)
+      return r
+    }
+    return (currentTrackIndex + dir + n) % n
+  }, [tracks, currentTrackIndex, isShuffled])
+
+  // 大播放器上的上一首/下一首：也走「换唱片」动画
+  const handleSkip = useCallback((dir) => {
+    if (vinylFailed) return skipTrack(dir, true)
+    pickRecord(neighborIndex(dir))
+  }, [vinylFailed, skipTrack, pickRecord, neighborIndex])
+
+  const handleSettled = useCallback(({ deck, armDown }) => {
+    const i = pendingRef.current
+    if (i === null || deck !== i || !armDown) return
+    setPending(null)
+    playTrackRef.current(i)
+  }, [setPending])
+
+  const vinylProgress = duration > 0 ? currentTime / duration : 0
+  // 语言要等挂载后再读（服务端没有 localStorage，直接读会和客户端对不上）
+  const [vinylZh, setVinylZh] = useState(false)
+  useEffect(() => { setVinylZh(isZh()) }, [])
 
   // 初始化 Web Audio API
   useEffect(() => {
@@ -267,44 +377,70 @@ export default function MusicPlayer() {
           {/* 上半：标题 + 专辑封面 */}
           <div className="flex flex-col items-center w-full">
             <TrackInfo track={currentTrack} />
-            <div className="w-full max-w-[300px] aspect-square mx-auto mt-2">
-              {resolvedCover ? (
-                <img
-                  key={resolvedCover}
-                  src={resolvedCover}
-                  alt="Album Cover"
-                  className="w-full h-full object-cover rounded-xl shadow-lg"
-                  style={{ animation: 'cover-fadein 0.6s ease forwards' }}
-                  onError={(e) => { e.currentTarget.style.display = 'none' }}
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-white/25 bg-white/5 rounded-xl">
-                  <svg
-                    className="w-10 h-10"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1}
-                      d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"
-                    />
-                  </svg>
+            {vinylFailed ? (
+              <div className="w-full max-w-[300px] aspect-square mx-auto mt-2">
+                {resolvedCover ? (
+                  <img
+                    key={resolvedCover}
+                    src={resolvedCover}
+                    alt="Album Cover"
+                    className="w-full h-full object-cover rounded-xl shadow-lg"
+                    style={{ animation: 'cover-fadein 0.6s ease forwards' }}
+                    onError={(e) => { e.currentTarget.style.display = 'none' }}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-white/25 bg-white/5 rounded-xl">
+                    <svg
+                      className="w-10 h-10"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={1}
+                        d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"
+                      />
+                    </svg>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="relative w-full aspect-[10/9] mt-1">
+                  <VinylStage
+                    tracks={vinylTracks}
+                    deckIndex={pendingIndex ?? currentTrackIndex}
+                    playing={isPlaying || pendingIndex !== null}
+                    progress={vinylProgress}
+                    onPick={pickRecord}
+                    onToggle={handlePlayPause}
+                    onSettled={handleSettled}
+                    onFocus={setFocusIndex}
+                    onError={() => setVinylFailed(true)}
+                    labels={vinylZh ? { prev: '上一张唱片', next: '下一张唱片' } : undefined}
+                  />
                 </div>
-              )}
-            </div>
+                <p className="mt-1 h-5 text-xs text-white/45 text-center truncate w-full select-none">
+                  {focusIndex !== null && focusIndex !== (pendingIndex ?? currentTrackIndex) && tracks[focusIndex]
+                    ? `${tracks[focusIndex].title}${tracks[focusIndex].subtitle ? ' · ' + tracks[focusIndex].subtitle : ''} — ${vinylZh ? '点封套放进唱机' : 'tap the sleeve to play'}`
+                    : vinylZh
+                      ? '左右拖动翻唱片 · 点中间的封套放进唱机'
+                      : 'Drag to browse · tap the middle sleeve to play it'}
+                </p>
+              </>
+            )}
           </div>
 
           {/* 下半：控制栏 */}
           <div className="flex flex-col items-center gap-1">
             <div className="w-full max-w-[300px]">
               <PlayerControls
-                isPlaying={isPlaying}
-                onPlayPause={togglePlayPause}
-                onSkipBack={() => skipTrack(-1, true)}
-                onSkipForward={() => skipTrack(1, true)}
+                isPlaying={isPlaying || pendingIndex !== null}
+                onPlayPause={handlePlayPause}
+                onSkipBack={() => handleSkip(-1)}
+                onSkipForward={() => handleSkip(1)}
               />
               <ProgressBar
                 currentTime={currentTime}

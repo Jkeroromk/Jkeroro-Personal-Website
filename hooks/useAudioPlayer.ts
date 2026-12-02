@@ -182,6 +182,18 @@ export function useAudioPlayer({
     [tracks, currentTrackIndex, isShuffled]
   )
 
+  // 直接播某一首（3D 唱机：唱片放上转盘、落针之后调用）
+  // 换了曲目会从头播；还是同一首就从暂停的位置接着播
+  const playTrack = useCallback(
+    (index: number) => {
+      if (!tracks[index]) return
+      setCurrentTrackIndex(index)
+      setIsPlaying(true)
+      isPlayingRef.current = true
+    },
+    [tracks]
+  )
+
   // 更新时间
   const handleTimeUpdate = useCallback(() => {
     const audio = audioRef.current
@@ -363,6 +375,7 @@ export function useAudioPlayer({
     duration,
     togglePlayPause,
     skipTrack,
+    playTrack,
     formatTime,
     setCurrentTimeValue,
     safePlay,

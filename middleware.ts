@@ -44,6 +44,9 @@ const RATE_LIMITS: Array<{
   // NAS 推照片：要 NAS 专用 token；限流防止有人暴力猜 token（NAS 那边每次推送之间会自己隔一下）
   { pattern: /^\/api\/nas\//,           limit: 120, windowMs: 60_000 },
 
+  // 封面图片中转（3D 唱机用）：结果有 CDN 缓存，正常一屏也就十几张；防止被拿去刷流量
+  { pattern: /^\/api\/media\/cover-art\/image/, limit: 120, windowMs: 60_000 },
+
   // 项目自动同步（GitHub Actions，每周一次，每个项目一次请求）
   { pattern: /^\/api\/project-sync/,    limit: 30, windowMs: 60_000 },
 
