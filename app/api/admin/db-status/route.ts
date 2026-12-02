@@ -1,8 +1,13 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth } from '@/lib/requireAuth'
 import { prisma } from '@/lib/prisma'
 
 // 诊断数据库连接状态
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // 诊断信息（数据库地址、表名、报错堆栈）只给管理员看
+  const authError = await requireAuth(request)
+  if (authError) return authError
+
   try {
     // 检查环境变量（不暴露敏感信息）
     const databaseUrl = process.env.DATABASE_URL

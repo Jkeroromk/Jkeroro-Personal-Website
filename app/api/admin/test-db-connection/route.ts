@@ -1,8 +1,13 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth } from '@/lib/requireAuth'
 import { Client } from 'pg'
 
 // 直接测试数据库连接（不通过 Prisma）
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // 诊断信息（数据库地址、表名、报错堆栈）只给管理员看
+  const authError = await requireAuth(request)
+  if (authError) return authError
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const results: any = {
     timestamp: new Date().toISOString(),

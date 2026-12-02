@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { checkSupabaseConnection } from '../../supabase'
+import { getAuthHeaders } from '@/lib/auth-client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -41,7 +42,7 @@ const SupabaseDebugTab = () => {
 
   const testDirectConnection = async () => {
     try {
-      const response = await fetch('/api/admin/test-db-connection')
+      const response = await fetch('/api/admin/test-db-connection', { headers: await getAuthHeaders() })
       if (response.ok) {
         const data = await response.json()
         setDirectConnectionTest(data)
@@ -53,7 +54,7 @@ const SupabaseDebugTab = () => {
 
   const checkDatabaseStatus = async () => {
     try {
-      const response = await fetch('/api/admin/db-status')
+      const response = await fetch('/api/admin/db-status', { headers: await getAuthHeaders() })
       if (response.ok) {
         const data = await response.json()
         setDbStatus(data)
