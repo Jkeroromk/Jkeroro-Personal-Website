@@ -12,11 +12,11 @@ const MODEL_PAGE =
   "https://sketchfab.com/3d-models/lexus-lc-500-wald-sports-line-wwwvecarzcom-120879ad2666438b86d080dcf26621fa";
 
 // 视频文件名带版本号：vercel.json 给 .mp4 / .webp 设了一年的 immutable 缓存，换片子必须换文件名
-const POSTER = "/static/lexus-lc500-v2-poster.webp";
-// v2（UE 重制，2:1，60 fps）：Jason 定的是所有屏幕都用 1200×600 的 AV1，不支持 AV1 的浏览器（老 Safari 等）退回同尺寸 H.264
+const POSTER = "/static/lexus-lc500-v3-poster.webp";
+// v3（UE 重制，2:1，60 fps，task 019 修了尾灯）：Jason 定的是所有屏幕都用 1200×600 的 AV1，不支持 AV1 的浏览器（老 Safari 等）退回同尺寸 H.264
 const SOURCES = [
-  { src: "/static/lexus-lc500-v2-1200.av1.mp4", type: 'video/mp4; codecs="av01.0.08M.10"' },
-  { src: "/static/lexus-lc500-v2-1200.h264.mp4", type: 'video/mp4; codecs="avc1.640033"' },
+  { src: "/static/lexus-lc500-v3-1200.av1.mp4", type: 'video/mp4; codecs="av01.0.08M.10"' },
+  { src: "/static/lexus-lc500-v3-1200.h264.mp4", type: 'video/mp4; codecs="avc1.640033"' },
 ];
 
 // Enter Showroom 的过场视频（UE 渲染，4 秒 60 fps，最后一帧和 Showroom 的 Overview 机位对齐）。文件名同样带版本号
