@@ -19,7 +19,24 @@ const ALLOWED_HOSTS = [
   /(^|\.)gtimg\.cn$/, // QQ 音乐
   /\.supabase\.(co|in)$/,
 ]
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']
+// 按文件头认图片格式：网易云图床返回的 Content-Type 是不标准的 "image/jpg"，不能只看响应头
+function sniffImageType(b: Uint8Array): string | null {
+  if (b.length < 12) return null
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png'
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif'
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.slice(from, to))
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp'
+  if (ascii(4, 8) === 'ftyp' && /avi[fs]/.test(ascii(8, 12))) return 'image/avif'
+  return null
+}
+
+// 国内图床有防盗链，带上各自站点的 Referer
+function refererFor(host: string): string | undefined {
+  if (host.endsWith('music.126.net')) return 'https://music.163.com/'
+  if (host.endsWith('gtimg.cn')) return 'https://y.qq.com/'
+  return undefined
+}
 const MAX_BYTES = 5 * 1024 * 1024
 const MAX_REDIRECTS = 2
 
@@ -48,10 +65,15 @@ export async function GET(request: NextRequest) {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (!isAllowed(url)) return fail(403, 'host not allowed')
 
+      const referer = refererFor(url.hostname)
       const res = await fetch(url, {
         redirect: 'manual', // 自己跟跳转，每一跳都重新检查域名
         signal: AbortSignal.timeout(8000),
-        headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'image/*' },
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8',
+          ...(referer ? { Referer: referer } : {}),
+        },
         cache: 'no-store',
       })
 
@@ -64,12 +86,13 @@ export async function GET(request: NextRequest) {
       }
       if (!res.ok) return fail(502, `upstream ${res.status}`)
 
-      const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
-      if (!ALLOWED_TYPES.includes(type)) return fail(415, 'not an image')
       const declared = Number(res.headers.get('content-length') || 0)
       if (declared > MAX_BYTES) return fail(413, 'image too large')
       const body = await res.arrayBuffer()
       if (body.byteLength > MAX_BYTES) return fail(413, 'image too large')
+      // 只认真正的位图（不转 SVG / HTML）
+      const type = sniffImageType(new Uint8Array(body, 0, Math.min(16, body.byteLength)))
+      if (!type) return fail(415, `not an image (${res.headers.get('content-type') || 'unknown'})`)
 
       return new NextResponse(body, {
         headers: {

@@ -1,6 +1,6 @@
 /**
  * VinylStage — 3D 黑胶唱机（React 外壳）
- * 场景本体在 ../vinylScene.js（纯 three.js）；这里负责挂载、把播放状态同步进去、左右翻页按钮
+ * 场景本体在 ../vinylScene.js（纯 three.js）；这里负责挂载、把播放状态同步进去
  *
  * props:
  *   tracks      [{ id, title, subtitle, cover }]（cover 已经是能画进 canvas 的地址）
@@ -12,14 +12,14 @@
  *   onSettled({ deck, armDown })  动画做完
  *   onFocus(i)  正中间换了一张
  *   onError()   WebGL 不可用等，外面退回普通封面
+ *   caption     画面下方的提示文字
  */
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { createVinylScene } from '../vinylScene'
 
-export default function VinylStage({ tracks, deckIndex, playing, progress, onPick, onToggle, onSettled, onFocus, onError, labels }) {
+export default function VinylStage({ tracks, deckIndex, playing, progress, onPick, onToggle, onSettled, onFocus, onError, caption }) {
   const hostRef = useRef(null)
   const sceneRef = useRef(null)
   const [ready, setReady] = useState(false)
@@ -77,23 +77,10 @@ export default function VinylStage({ tracks, deckIndex, playing, progress, onPic
     sceneRef.current?.setProgress(progress)
   }, [progress])
 
-  const btn =
-    'absolute top-[30%] -translate-y-1/2 z-10 w-9 h-9 rounded-full flex items-center justify-center ' +
-    'bg-black/35 hover:bg-black/60 border border-white/15 text-white/80 hover:text-white backdrop-blur-sm transition-colors'
-
   return (
-    <div className="relative w-full h-full">
-      <div ref={hostRef} className="absolute inset-0" />
-      {ready && tracks.length > 1 && (
-        <>
-          <button type="button" aria-label={labels?.prev || 'Previous record'} className={`${btn} left-1`} onClick={() => sceneRef.current?.step(-1)}>
-            <ChevronLeft size={18} />
-          </button>
-          <button type="button" aria-label={labels?.next || 'Next record'} className={`${btn} right-1`} onClick={() => sceneRef.current?.step(1)}>
-            <ChevronRight size={18} />
-          </button>
-        </>
-      )}
+    <div className="w-full">
+      <div ref={hostRef} className="relative w-full aspect-[10/9]" />
+      <p className="mt-1 text-xs text-white/45 text-center truncate select-none">{caption}</p>
     </div>
   )
 }

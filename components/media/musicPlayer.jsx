@@ -19,7 +19,11 @@ import ProgressBar from './musicPlayer/ProgressBar'
 import VolumeControl from './musicPlayer/VolumeControl'
 
 // 3D 黑胶唱机（three.js）单独分包，不拖慢首屏
-const VinylStage = dynamic(() => import('./musicPlayer/VinylStage'), { ssr: false })
+const VinylStage = dynamic(() => import('./musicPlayer/VinylStage'), {
+  ssr: false,
+  // 先占好位置，加载完不跳版
+  loading: () => <div className="w-full aspect-[10/9]" />,
+})
 
 function isZh() {
   if (typeof window === 'undefined') return false
@@ -407,29 +411,26 @@ export default function MusicPlayer() {
                 )}
               </div>
             ) : (
-              <>
-                <div className="relative w-full aspect-[10/9] mt-1">
-                  <VinylStage
-                    tracks={vinylTracks}
-                    deckIndex={pendingIndex ?? currentTrackIndex}
-                    playing={isPlaying || pendingIndex !== null}
-                    progress={vinylProgress}
-                    onPick={pickRecord}
-                    onToggle={handlePlayPause}
-                    onSettled={handleSettled}
-                    onFocus={setFocusIndex}
-                    onError={() => setVinylFailed(true)}
-                    labels={vinylZh ? { prev: '上一张唱片', next: '下一张唱片' } : undefined}
-                  />
-                </div>
-                <p className="mt-1 h-5 text-xs text-white/45 text-center truncate w-full select-none">
-                  {focusIndex !== null && focusIndex !== (pendingIndex ?? currentTrackIndex) && tracks[focusIndex]
-                    ? `${tracks[focusIndex].title}${tracks[focusIndex].subtitle ? ' · ' + tracks[focusIndex].subtitle : ''} — ${vinylZh ? '点封套放进唱机' : 'tap the sleeve to play'}`
-                    : vinylZh
-                      ? '左右拖动翻唱片 · 点中间的封套放进唱机'
-                      : 'Drag to browse · tap the middle sleeve to play it'}
-                </p>
-              </>
+              <div className="w-full mt-1">
+                <VinylStage
+                  tracks={vinylTracks}
+                  deckIndex={pendingIndex ?? currentTrackIndex}
+                  playing={isPlaying || pendingIndex !== null}
+                  progress={vinylProgress}
+                  onPick={pickRecord}
+                  onToggle={handlePlayPause}
+                  onSettled={handleSettled}
+                  onFocus={setFocusIndex}
+                  onError={() => setVinylFailed(true)}
+                  caption={
+                    focusIndex !== null && focusIndex !== (pendingIndex ?? currentTrackIndex) && tracks[focusIndex]
+                      ? `${tracks[focusIndex].title}${tracks[focusIndex].subtitle ? ' · ' + tracks[focusIndex].subtitle : ''} — ${vinylZh ? '点封套放进唱机' : 'tap the sleeve to play'}`
+                      : vinylZh
+                        ? '左右拖动翻唱片 · 点中间的封套放进唱机'
+                        : 'Drag to browse · tap the middle sleeve to play it'
+                  }
+                />
+              </div>
             )}
           </div>
 
