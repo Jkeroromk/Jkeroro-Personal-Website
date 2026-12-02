@@ -1,7 +1,7 @@
 /**
  * 3D 黑胶唱机场景（纯 three.js，不依赖 React）
  *
- * 画面：前面桌上一台胡桃木唱机，后面唱片架上立着一排唱片封套（coverflow）。
+ * 画面：前面桌上一台白色唱机，后面唱片架上立着一排唱片封套（coverflow）。
  * - 左右拖动 / 触控板横滑 / 方向键 翻唱片；点侧面的封套 = 翻到它
  * - 点正中间的封套 = 选它：唱臂抬起 → 旧唱片飞回自己的封套 → 新唱片从封套里抽出来 → 落到转盘上 → 唱臂落针
  * - 点转盘上的唱片 / 唱臂 = 播放 / 暂停
@@ -312,30 +312,6 @@ function makeGrooveMaps() {
   return { anisotropyMap, roughnessMap }
 }
 
-function makeWoodTexture() {
-  const W = 1024
-  const H = 256
-  const cv = makeCanvas(W, H)
-  const ctx = cv.getContext('2d')
-  const rand = seeded(7)
-  ctx.fillStyle = '#4a2c19'
-  ctx.fillRect(0, 0, W, H)
-  for (let i = 0; i < 260; i++) {
-    const y = rand() * H
-    const l = rand()
-    ctx.strokeStyle = l > 0.5 ? `rgba(120,78,46,${0.1 + rand() * 0.25})` : `rgba(28,15,8,${0.1 + rand() * 0.3})`
-    ctx.lineWidth = 0.5 + rand() * 2.5
-    ctx.beginPath()
-    ctx.moveTo(0, y)
-    for (let x = 0; x <= W; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.006 + i) * (2 + rand() * 4))
-    ctx.stroke()
-  }
-  const t = new THREE.CanvasTexture(cv)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  return t
-}
-
 // 转盘侧面的频闪点（老 Technics 的样子）
 function makeStrobeTexture() {
   const W = 2048
@@ -429,17 +405,17 @@ export function createVinylScene(container, callbacks = {}) {
   deck.position.set(0, 0, TT_Z)
   scene.add(deck)
 
-  const woodTex = track(makeWoodTexture())
-  woodTex.anisotropy = maxAniso
-  const woodMat = track(new THREE.MeshPhysicalMaterial({ map: woodTex, roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.35 }))
-  const plateMat = track(new THREE.MeshStandardMaterial({ color: 0x141416, metalness: 0.55, roughness: 0.42 }))
+  // 白色钢琴漆机身（不要木纹），顶面一块浅灰哑光面板
+  const bodyMat = track(new THREE.MeshPhysicalMaterial({ color: 0xf4f4f2, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.12 }))
+  const plateMat = track(new THREE.MeshStandardMaterial({ color: 0xe6e6e4, metalness: 0.05, roughness: 0.55 }))
+  const lightMetal = track(new THREE.MeshStandardMaterial({ color: 0xd8d9dc, metalness: 0.85, roughness: 0.3 }))
   const chrome = track(new THREE.MeshStandardMaterial({ color: 0xe8e8ea, metalness: 1, roughness: 0.16 }))
   const brushed = track(new THREE.MeshStandardMaterial({ color: 0xbfc1c4, metalness: 1, roughness: 0.34 }))
   const blackMat = track(new THREE.MeshStandardMaterial({ color: 0x0d0d0e, metalness: 0.2, roughness: 0.5 }))
   const goldMat = track(new THREE.MeshStandardMaterial({ color: GOLD, metalness: 1, roughness: 0.28 }))
   const rubberMat = track(new THREE.MeshStandardMaterial({ color: 0x131313, roughness: 0.92 }))
 
-  const plinth = new THREE.Mesh(track(new RoundedBoxGeometry(PLINTH.w, PLINTH.h, PLINTH.d, 4, 0.07)), woodMat)
+  const plinth = new THREE.Mesh(track(new RoundedBoxGeometry(PLINTH.w, PLINTH.h, PLINTH.d, 4, 0.07)), bodyMat)
   plinth.position.y = FOOT_H + PLINTH.h / 2
   plinth.castShadow = true
   plinth.receiveShadow = true
@@ -450,7 +426,7 @@ export function createVinylScene(container, callbacks = {}) {
   deck.add(plate)
   const footGeo = track(new THREE.CylinderGeometry(0.28, 0.32, FOOT_H, 32))
   for (const [x, z] of [[-1.95, -1.4], [1.95, -1.4], [-1.95, 1.4], [1.95, 1.4]]) {
-    const f = new THREE.Mesh(footGeo, blackMat)
+    const f = new THREE.Mesh(footGeo, lightMetal)
     f.position.set(x, FOOT_H / 2, z)
     f.castShadow = true
     deck.add(f)
@@ -506,7 +482,7 @@ export function createVinylScene(container, callbacks = {}) {
   const armBase = new THREE.Group()
   armBase.position.set(PIVOT.x, TOP_Y, PIVOT.z)
   deck.add(armBase)
-  const baseDisc = new THREE.Mesh(track(new THREE.CylinderGeometry(0.42, 0.46, 0.08, 48)), blackMat)
+  const baseDisc = new THREE.Mesh(track(new THREE.CylinderGeometry(0.42, 0.46, 0.08, 48)), lightMetal)
   baseDisc.position.y = 0.04
   baseDisc.castShadow = true
   armBase.add(baseDisc)
@@ -806,14 +782,16 @@ export function createVinylScene(container, callbacks = {}) {
     })
   }
 
-  async function armToRest() {
+  // 一次换唱片（抬臂 → 换片 → 落针）总共约 2 秒，曲间不留太长空白
+  // swap=true：换唱片前让开，抬着悬在臂架上方不落下（马上还要回来）
+  async function armToRest({ swap = false } = {}) {
     if (armMode === 'rest') return
     armMode = 'busy'
     const l0 = armLift
-    await tween(0.28, (t) => (armLift = lerp(l0, LIFT_UP, t)))
+    await tween(swap ? 0.1 : 0.2, (t) => (armLift = lerp(l0, LIFT_UP, t)))
     const a0 = armTheta
-    await tween(0.65, (t) => (armTheta = lerp(a0, 0, t)))
-    await tween(0.22, (t) => (armLift = lerp(LIFT_UP, LIFT_REST, t)), easeOut)
+    await tween(swap ? 0.26 : 0.5, (t) => (armTheta = lerp(a0, 0, t)))
+    if (!swap) await tween(0.18, (t) => (armLift = lerp(LIFT_UP, LIFT_REST, t)), easeOut)
     armMode = 'rest'
   }
 
@@ -821,11 +799,11 @@ export function createVinylScene(container, callbacks = {}) {
     if (armMode === 'play' || !recordOnDeck()) return
     armMode = 'busy'
     const l0 = armLift
-    await tween(0.22, (t) => (armLift = lerp(l0, LIFT_UP, t)))
+    if (l0 > LIFT_UP + 0.001) await tween(0.14, (t) => (armLift = lerp(l0, LIFT_UP, t)))
     const a0 = armTheta
     const a1 = thetaForProgress(progress)
-    await tween(0.7, (t) => (armTheta = lerp(a0, a1, t)))
-    await tween(0.42, (t) => (armLift = lerp(LIFT_UP, 0, t)), easeOut)
+    await tween(0.34, (t) => (armTheta = lerp(a0, a1, t)))
+    await tween(0.2, (t) => (armLift = lerp(LIFT_UP, 0, t)), easeOut)
     armMode = 'play'
   }
 
@@ -835,51 +813,50 @@ export function createVinylScene(container, callbacks = {}) {
     const newItem = items[target]
     focusTarget = target
 
-    // 旧唱片：先垂直抬起来离开转盘，再飞回自己的封套、插进去
+    // 旧唱片：垂直抬离转盘，再飞回自己的封套、插进去（不挡后面的流程）
+    let oldLifted = Promise.resolve()
     let oldDone = Promise.resolve()
     if (oldItem) {
       const rec = oldItem.record
       scene.attach(rec)
       const y0 = rec.position.y
-      await tween(0.25, (t) => (rec.position.y = y0 + t * 0.7), easeOut)
-      deckIndex = -1
-      oldDone = (async () => {
-        await fly(rec, (p, q) => sleeveOutPose(oldItem, p, q), 0.75, 0.5)
+      oldLifted = tween(0.18, (t) => (rec.position.y = y0 + t * 0.7), easeOut).then(() => {
+        deckIndex = -1
+      })
+      oldDone = oldLifted.then(async () => {
+        await fly(rec, (p, q) => sleeveOutPose(oldItem, p, q), 0.5, 0.5)
         oldItem.group.attach(rec)
         const y1 = rec.position.y
-        await tween(0.32, (t) => {
-          rec.position.y = lerp(y1, SLEEVE_W / 2, t)
-          rec.position.x = lerp(rec.position.x, 0, t)
-          rec.position.z = lerp(rec.position.z, 0, t)
+        const x1 = rec.position.x
+        const z1 = rec.position.z
+        await tween(0.22, (t) => {
+          rec.position.set(lerp(x1, 0, t), lerp(y1, SLEEVE_W / 2, t), lerp(z1, 0, t))
         })
         putRecordInSleeve(rec, oldItem.group)
-      })()
+      })
     }
 
-    // 新唱片：从封套顶上抽出来 → 飞到转盘正上方放平 → 落下
+    // 新唱片：和旧唱片抬起同时从封套顶上抽出来 → 飞到转盘正上方放平 → 落下
     if (newItem) {
       const rec = newItem.record
-      if (oldItem) await wait(0.12)
-      await tween(0.45, (t) => (rec.position.y = lerp(SLEEVE_W / 2, OUT_Y, t)))
+      await Promise.all([oldLifted, tween(0.24, (t) => (rec.position.y = lerp(SLEEVE_W / 2, OUT_Y, t)))])
       const flatQ = new THREE.Quaternion()
-      const above = new THREE.Vector3()
       await fly(
         rec,
         (p, q) => {
           platterWorldCenter(p)
-          p.y += 1.1
+          p.y += 0.9
           q.copy(flatQ)
         },
-        0.8,
-        0.5
+        0.42,
+        0.4
       )
       platter.attach(rec)
-      platterWorldCenter(above)
       const y0 = rec.position.y
-      await tween(0.3, (t) => (rec.position.y = lerp(y0, REC_LOCAL_Y, t)), easeIn)
+      await tween(0.18, (t) => (rec.position.y = lerp(y0, REC_LOCAL_Y, t)), easeIn)
       rec.position.set(0, REC_LOCAL_Y, 0)
       // 落地小回弹
-      await tween(0.14, (t) => (rec.position.y = REC_LOCAL_Y + Math.sin(t * Math.PI) * 0.035), (t) => t)
+      await tween(0.08, (t) => (rec.position.y = REC_LOCAL_Y + Math.sin(t * Math.PI) * 0.03), (t) => t)
       rec.position.y = REC_LOCAL_Y
       deckIndex = target
     }
@@ -904,7 +881,7 @@ export function createVinylScene(container, callbacks = {}) {
     try {
       for (let guard = 0; guard < 8 && !disposed; guard++) {
         if (desiredDeck !== deckIndex && desiredDeck >= 0 && desiredDeck < items.length) {
-          await armToRest()
+          await armToRest({ swap: true })
           await swapTo(desiredDeck)
           continue
         }
@@ -914,6 +891,12 @@ export function createVinylScene(container, callbacks = {}) {
         }
         if (!desiredPlaying && armMode === 'play') {
           await armToRest()
+          continue
+        }
+        // 换完唱片但不播：悬着的唱臂落回臂架
+        if (!desiredPlaying && armMode === 'rest' && armLift < LIFT_REST - 0.001) {
+          const l0 = armLift
+          await tween(0.18, (t) => (armLift = lerp(l0, LIFT_REST, t)), easeOut)
           continue
         }
         break
