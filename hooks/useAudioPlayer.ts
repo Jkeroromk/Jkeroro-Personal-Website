@@ -295,8 +295,8 @@ export function useAudioPlayer({
       artist: tracks[currentTrackIndex]?.subtitle || 'Unknown Artist',
       album: 'Jkeroro Music',
       artwork: [
-        { src: '/512.png', sizes: '512x512', type: 'image/png' },
-        { src: '/192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/512.png?v=2', sizes: '512x512', type: 'image/png' },
+        { src: '/192.png?v=2', sizes: '192x192', type: 'image/png' },
       ],
     })
 
