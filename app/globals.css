@@ -12,6 +12,20 @@
   --sa-l: env(safe-area-inset-left, 0px);
 }
 
+/* iPhone Duo 外屏：右侧有一条摄像头 + 状态栏的侧栏（ClientScripts 检测后加 data-rail="right"）。
+   侧栏下半截是空的，把右下角的 Muse 导航球和音乐小球放进去，在侧栏里水平居中，不再压住页面内容。
+   inline style 里的 right 要用 !important 才能盖掉。 */
+html[data-rail="right"] #nav-bar {
+  right: calc((var(--sa-r) - 3.5rem) / 2) !important;   /* 头像 w-14 */
+}
+html[data-rail="right"] [data-jk-ball] {
+  right: calc((var(--sa-r) - 3rem) / 2) !important;     /* 小球 w-12 */
+}
+@media (min-width: 640px) {
+  html[data-rail="right"] #nav-bar { right: calc((var(--sa-r) - 4rem) / 2) !important; }
+  html[data-rail="right"] [data-jk-ball] { right: calc((var(--sa-r) - 3.5rem) / 2) !important; }
+}
+
 /* 性能优化 */
 * {
   -webkit-font-smoothing: antialiased;
