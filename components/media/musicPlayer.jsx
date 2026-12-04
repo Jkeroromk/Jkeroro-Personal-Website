@@ -574,6 +574,7 @@ export default function MusicPlayer() {
           {/* ── 圆形迷你播放器：叠在右下角 Muse 头像上方（桌面/移动端统一） ── */}
           <button
             data-jk-player
+            data-jk-ball
             className={`fixed z-50 w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-2xl overflow-hidden text-white border-2 transition-colors ${
               showMiniCard ? 'border-white/70' : 'border-white/30 hover:border-white/60'
             }`}
