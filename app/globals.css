@@ -231,8 +231,15 @@ body, html {
    （fixed 元素不受 body padding 影响，它们各自用 --sa-* 变量） */
 body {
   min-height: 100dvh;
-  padding-left: var(--sa-l);
-  padding-right: var(--sa-r);
+}
+/* 打开弹窗（访客地图等 Radix Dialog）时，react-remove-scroll 会注入
+   body[data-scroll-locked] { padding-left: 0; padding-right: 0 }，把这里的 padding 冲掉，
+   页面就会在弹窗后面左右跳一下、关掉再弹回来。所以用 !important 固定住。
+   （桌面滚动条的补偿用的是 margin-right，不受影响） */
+body,
+body[data-scroll-locked] {
+  padding-left: var(--sa-l) !important;
+  padding-right: var(--sa-r) !important;
 }
 
 * {
