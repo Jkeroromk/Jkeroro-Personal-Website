@@ -26,6 +26,29 @@ html[data-rail="right"] [data-jk-ball] {
   html[data-rail="right"] [data-jk-ball] { right: calc((var(--sa-r) - 3.5rem) / 2) !important; }
 }
 
+/* 侧栏里从上往下排，紧贴在系统的摄像头 + 时间 + Wi-Fi 下面（Jason 2026-12-04：像苹果的状态栏那样）：
+   音乐小球在上，Muse 头像在下，菜单改成往下展开。
+   网页拿不到状态栏那一块的高度，--rail-top 是按截图估的，偏了就只改这一个值。 */
+html[data-rail="right"] {
+  --rail-top: calc(var(--sa-t) + 230px);
+}
+html[data-rail="right"] [data-jk-ball] {
+  top: var(--rail-top) !important;
+  bottom: auto !important;
+}
+html[data-rail="right"] #nav-bar {
+  top: calc(var(--rail-top) + 3rem + 12px) !important;   /* 小球 3rem + 间距 */
+  bottom: auto !important;
+  flex-direction: column !important;                     /* 头像在上，菜单在下面展开 */
+}
+html[data-rail="right"] #nav-bar > * + * {
+  margin-top: 0.75rem;
+  margin-bottom: 0;
+}
+@media (min-width: 640px) {
+  html[data-rail="right"] #nav-bar { top: calc(var(--rail-top) + 3.5rem + 12px) !important; }
+}
+
 /* 性能优化 */
 * {
   -webkit-font-smoothing: antialiased;
