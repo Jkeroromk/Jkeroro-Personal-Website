@@ -59,10 +59,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico?v=2", sizes: "any" },
+      { url: "/icon.svg?v=2", type: "image/svg+xml" },
     ],
-    apple: "/192.png",
+    // ?v=2：vercel.json 给 png/ico/svg 设了 1 年 immutable 缓存，换过的图标必须换 URL，手机才会重新抓
+    apple: [{ url: "/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" }],
   },
 };
 
@@ -85,8 +86,7 @@ export default function RootLayout({
         <ClientScripts />
         
         {/* 元数据 */}
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/192.png" />
+        <link rel="manifest" href="/manifest.json?v=2" />
       </head>
       <body className={`${fredoka.className} ${outfit.variable} antialiased bg-black`} suppressHydrationWarning>
         <MotionConfig reducedMotion="user">
