@@ -26,6 +26,29 @@ html[data-rail="right"] [data-jk-ball] {
   html[data-rail="right"] [data-jk-ball] { right: calc((var(--sa-r) - 3.5rem) / 2) !important; }
 }
 
+/* 侧栏里从上往下排，紧贴在系统的摄像头 + 时间 + Wi-Fi 下面（Jason 2026-12-04：像苹果的状态栏那样）：
+   音乐小球在上，Muse 头像在下，菜单改成往下展开。
+   网页拿不到状态栏那一块的高度，--rail-top 是按截图估的，偏了就只改这一个值。 */
+html[data-rail="right"] {
+  --rail-top: calc(var(--sa-t) + 230px);
+}
+html[data-rail="right"] [data-jk-ball] {
+  top: var(--rail-top) !important;
+  bottom: auto !important;
+}
+html[data-rail="right"] #nav-bar {
+  top: calc(var(--rail-top) + 3rem + 12px) !important;   /* 小球 3rem + 间距 */
+  bottom: auto !important;
+  flex-direction: column !important;                     /* 头像在上，菜单在下面展开 */
+}
+html[data-rail="right"] #nav-bar > * + * {
+  margin-top: 0.75rem;
+  margin-bottom: 0;
+}
+@media (min-width: 640px) {
+  html[data-rail="right"] #nav-bar { top: calc(var(--rail-top) + 3.5rem + 12px) !important; }
+}
+
 /* 性能优化 */
 * {
   -webkit-font-smoothing: antialiased;
@@ -208,8 +231,15 @@ body, html {
    （fixed 元素不受 body padding 影响，它们各自用 --sa-* 变量） */
 body {
   min-height: 100dvh;
-  padding-left: var(--sa-l);
-  padding-right: var(--sa-r);
+}
+/* 打开弹窗（访客地图等 Radix Dialog）时，react-remove-scroll 会注入
+   body[data-scroll-locked] { padding-left: 0; padding-right: 0 }，把这里的 padding 冲掉，
+   页面就会在弹窗后面左右跳一下、关掉再弹回来。所以用 !important 固定住。
+   （桌面滚动条的补偿用的是 margin-right，不受影响） */
+body,
+body[data-scroll-locked] {
+  padding-left: var(--sa-l) !important;
+  padding-right: var(--sa-r) !important;
 }
 
 * {
