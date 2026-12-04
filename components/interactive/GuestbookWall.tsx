@@ -436,7 +436,8 @@ export default function GuestbookWall() {
       {/* Modal */}
       {showModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          style={{ padding: 'var(--sa-t) calc(1rem + var(--sa-r)) var(--sa-b) calc(1rem + var(--sa-l))' }}
           onClick={(e) => { if (e.target === e.currentTarget) setShowModal(false) }}
         >
           <div className="w-full max-w-md max-h-[80vh] bg-black/90 border border-white/20 rounded-2xl flex flex-col shadow-2xl">

@@ -218,7 +218,7 @@ function IntroVideo({ intro, ready, fading, onHandoff, onAbort, onSkip }) {
       <button
         type="button"
         onClick={onSkip}
-        className="absolute bottom-5 right-5 sm:bottom-8 sm:right-8 rounded-full border border-white/25 bg-black/30 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.25em] text-white/80 backdrop-blur-md transition-colors hover:bg-white/15 hover:text-white"
+        className="absolute bottom-[calc(1.25rem_+_var(--sa-b))] right-[calc(1.25rem_+_var(--sa-r))] sm:bottom-[calc(2rem_+_var(--sa-b))] sm:right-[calc(2rem_+_var(--sa-r))] rounded-full border border-white/25 bg-black/30 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.25em] text-white/80 backdrop-blur-md transition-colors hover:bg-white/15 hover:text-white"
       >
         Skip
       </button>
@@ -441,7 +441,7 @@ export default function Showroom({ onClose, intro = null }) {
         type="button"
         onClick={onClose}
         aria-label="Close showroom"
-        className={`absolute top-4 right-4 sm:top-6 sm:right-6 z-30 flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition-colors ${
+        className={`absolute top-[calc(1rem_+_var(--sa-t))] right-[calc(1rem_+_var(--sa-r))] sm:top-[calc(1.5rem_+_var(--sa-t))] sm:right-[calc(1.5rem_+_var(--sa-r))] z-30 flex items-center justify-center w-10 h-10 rounded-full border backdrop-blur-md transition-colors ${
           dark ? "bg-black/20 border-white/25 text-white hover:bg-white/15" : "bg-white/60 border-black/10 text-black hover:bg-white"
         }`}
       >
@@ -451,7 +451,9 @@ export default function Showroom({ onClose, intro = null }) {
       <AnimatePresence>
         {showUi && (
           <motion.div
-            className="pointer-events-none absolute inset-0"
+            className="pointer-events-none absolute"
+            // 整个界面层缩进到安全区里，里面贴边的标题、按钮都不会被摄像头 / 状态栏挡住
+            style={{ top: "var(--sa-t)", right: "var(--sa-r)", bottom: "var(--sa-b)", left: "var(--sa-l)" }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -618,7 +620,7 @@ export default function Showroom({ onClose, intro = null }) {
 
       {/* 左下：白天/夜晚、隐藏界面、自动旋转（隐藏界面时也保留这一组） */}
       {live && (
-        <div className="absolute left-4 bottom-3 sm:left-10 sm:bottom-8 z-10 flex items-center gap-2">
+        <div className="absolute left-[calc(1rem_+_var(--sa-l))] bottom-[calc(0.75rem_+_var(--sa-b))] sm:left-[calc(2.5rem_+_var(--sa-l))] sm:bottom-[calc(2rem_+_var(--sa-b))] z-10 flex items-center gap-2">
           <ToolButton dark={dark} label={day ? "Night mode" : "Day mode"} active={false} onClick={() => setDay(!day)}>
             {day ? <Moon className="w-[18px] h-[18px]" /> : <Sun className="w-[18px] h-[18px]" />}
           </ToolButton>

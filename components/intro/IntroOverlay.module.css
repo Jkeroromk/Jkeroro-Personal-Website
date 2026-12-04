@@ -72,7 +72,7 @@
   align-items: center;
   justify-content: center;
   gap: 22px;
-  padding: env(safe-area-inset-top, 0px) 16px env(safe-area-inset-bottom, 0px);
+  padding: var(--sa-t) calc(16px + var(--sa-r)) var(--sa-b) calc(16px + var(--sa-l));
   transition: opacity 0.3s ease, transform 0.4s ease;
 }
 .parting .content { opacity: 0; transform: scale(0.97); }
@@ -83,8 +83,8 @@
 
 .lang {
   position: absolute;
-  top: calc(16px + env(safe-area-inset-top, 0px));
-  right: 16px;
+  top: calc(16px + var(--sa-t));
+  right: calc(16px + var(--sa-r));
   background: none;
   border: 1px solid #262626;
   border-radius: 999px;

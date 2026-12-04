@@ -160,7 +160,7 @@ export default function NavigationBar() {
         className="fixed z-50 flex flex-col-reverse items-end"
         style={{
           position: 'fixed',
-          right: '16px',
+          right: 'calc(16px + var(--sa-r))',
           bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
         }}
       >

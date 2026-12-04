@@ -37,10 +37,10 @@ export default function DonationDialog({ open, onOpenChange }) {
         className={
           // 文字发虚的原因：默认用 translate(-50%,-50%) 居中，弹窗高度是奇数时会落在半像素上，整块文字被重采样。
           // 改成 inset-0 + m-auto 居中，不再用 transform；slide 动画的位移也归零，只保留淡入和缩放。
-          'block inset-0 m-auto h-fit translate-x-0 translate-y-0 transform-none ' +
+          'block top-[var(--sa-t)] right-[var(--sa-r)] bottom-[var(--sa-b)] left-[var(--sa-l)] m-auto h-fit translate-x-0 translate-y-0 transform-none ' +
           'data-[state=open]:![--tw-enter-translate-x:0] data-[state=open]:![--tw-enter-translate-y:0] ' +
           'data-[state=closed]:![--tw-exit-translate-x:0] data-[state=closed]:![--tw-exit-translate-y:0] ' +
-          'w-[calc(100vw-24px)] max-w-[440px] max-h-[88dvh] overflow-y-auto p-0 gap-0 rounded-[14px] sm:rounded-[14px] ' +
+          'w-[calc(100vw_-_24px_-_var(--sa-l)_-_var(--sa-r))] max-w-[440px] max-h-[calc(88dvh_-_var(--sa-t)_-_var(--sa-b))] overflow-y-auto p-0 gap-0 rounded-[14px] sm:rounded-[14px] ' +
           'bg-[#0c0c0d] text-[#f4f4f2] border border-[#202020] antialiased [text-rendering:optimizeLegibility] [color-scheme:dark] [scrollbar-width:thin]'
         }
       >

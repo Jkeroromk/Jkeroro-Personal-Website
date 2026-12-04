@@ -525,7 +525,7 @@ export default function MusicPlayer() {
           {showMiniCard && (
           <div
             data-jk-player
-            className="hidden sm:block fixed right-[88px] z-50 w-72 rounded-2xl overflow-hidden text-white shadow-2xl"
+            className="hidden sm:block fixed right-[calc(88px_+_var(--sa-r))] z-50 w-72 rounded-2xl overflow-hidden text-white shadow-2xl"
             style={{ bottom: MINI_BALL_BOTTOM, animation: 'mini-slidein 0.3s ease forwards', transition: 'bottom 0.3s ease' }}
           >
             {resolvedCover && (
@@ -577,7 +577,7 @@ export default function MusicPlayer() {
             className={`fixed z-50 w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-2xl overflow-hidden text-white border-2 transition-colors ${
               showMiniCard ? 'border-white/70' : 'border-white/30 hover:border-white/60'
             }`}
-            style={{ right: '20px', bottom: MINI_BALL_BOTTOM, animation: 'ball-popin 0.35s cubic-bezier(0.34,1.56,0.64,1) forwards', transition: 'bottom 0.3s ease' }}
+            style={{ right: 'calc(20px + var(--sa-r))', bottom: MINI_BALL_BOTTOM, animation: 'ball-popin 0.35s cubic-bezier(0.34,1.56,0.64,1) forwards', transition: 'bottom 0.3s ease' }}
             aria-label={showMiniCard ? '收起播放器' : '打开播放器'}
             onClick={() => {
               if (window.matchMedia('(min-width: 640px)').matches) {
