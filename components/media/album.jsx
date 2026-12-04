@@ -71,8 +71,12 @@ function Lightbox({ images, index, onClose, onIndex }) {
       onClick={onClose}
     >
       <div
-        className="flex items-center justify-between px-4 pb-2"
-        style={{ paddingTop: "max(14px, env(safe-area-inset-top))" }}
+        className="flex items-center justify-between pb-2"
+        style={{
+          paddingTop: "max(14px, env(safe-area-inset-top))",
+          paddingLeft: "calc(1rem + var(--sa-l))",
+          paddingRight: "calc(1rem + var(--sa-r))",
+        }}
       >
         <span className="font-mono text-[11px] tracking-[0.14em] text-[#8a8a86] tabular-nums">
           {String(index + 1).padStart(2, "0")} / {String(images.length).padStart(2, "0")}

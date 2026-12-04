@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 安全区（刘海、灵动岛、iPhone Duo 外屏侧边的摄像头 + 状态栏）。
+   viewport-fit=cover 时页面会铺到这些区域下面，贴边的按钮都要加上对应的 inset。
+   iPhone Duo 外屏的安全区左右不对称，四边要分开算。 */
+:root {
+  --sa-t: env(safe-area-inset-top, 0px);
+  --sa-r: env(safe-area-inset-right, 0px);
+  --sa-b: env(safe-area-inset-bottom, 0px);
+  --sa-l: env(safe-area-inset-left, 0px);
+}
+
 /* 性能优化 */
 * {
   -webkit-font-smoothing: antialiased;
@@ -180,9 +190,12 @@ body, html {
   overscroll-behavior-y: none;
 }
 
-/* iPhone 安全区域适配 */
+/* iPhone 安全区域适配：左右让开横屏刘海 / iPhone Duo 外屏侧边的摄像头和状态栏
+   （fixed 元素不受 body padding 影响，它们各自用 --sa-* 变量） */
 body {
   min-height: 100dvh;
+  padding-left: var(--sa-l);
+  padding-right: var(--sa-r);
 }
 
 * {
