@@ -8,6 +8,8 @@
  *   然后出现「音乐开关 + 进入」。点进入时（用户手势）通知音乐播放器开始播放。
  * - 同一会话里刷新或回来：不拦人，环快速聚拢、Muse 挥手，约 1.5 秒后自动进门；点任意处可跳过。
  * - 语言：默认跟随浏览器首选语言（中文显示中文，其余英文）；手动切换后记住。
+ * - 视觉：超现实主义（达利 / 马格利特）。Muse 头像是挂在棋盘格地平线上的月亮，
+ *   三项加载是三件绕月漂浮、没加载好时会融化的物体，画面在 introFx.ts。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -371,7 +373,7 @@ export default function IntroOverlay() {
         </div>
 
         <div className={s.mark}>
-          <h1>Jkeroro</h1>
+          <h1 className={s.word}>Jkeroro</h1>
           <p className={s.late}>{mounted ? (mode === 'quick' ? t.back : t.tag) : ''}</p>
         </div>
 
@@ -434,6 +436,17 @@ export default function IntroOverlay() {
       </div>
 
       <canvas ref={frontRef} className={s.fx} aria-hidden="true" />
+
+      {/* 字标的「融化」滤镜 + 致敬马格利特的一行小字 */}
+      <svg className={s.defs} aria-hidden="true" focusable="false">
+        <filter id="jk-melt" x="-10%" y="-20%" width="120%" height="160%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.012 0.06" numOctaves="2" seed="7" result="n">
+            <animate attributeName="baseFrequency" dur="9s" values="0.012 0.06;0.016 0.085;0.012 0.06" repeatCount="indefinite" />
+          </feTurbulence>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </svg>
+      <p className={`${s.ceci} ${s.late}`} aria-hidden="true">Ceci n&apos;est pas un chargement.</p>
     </div>
   )
 }

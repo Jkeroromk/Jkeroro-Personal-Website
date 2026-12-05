@@ -1,5 +1,6 @@
-/* 开场遮罩
-   布局：一屏黑底；中间是亮着的圆窗（Muse 头像）+ 进度环，下面是字标、三行加载日志、进门胶囊。
+/* 开场遮罩 — 超现实主义（达利 / 马格利特）
+   布局：一屏夜空；中间的圆窗（Muse 头像）是一轮挂在棋盘格地平线上的月亮，外面一圈是进度环，
+   下面是字标、三行加载日志、进门胶囊。星空、云、地面和绕月漂浮的物体画在 introFx.ts 的 canvas 上。
    进门时遮罩像门帘一样从中间往两边拉开，首页已经在下面渲染好了。 */
 
 @property --ang {
@@ -15,6 +16,8 @@
   --dim: #8a8a86;
   --faint: #3a3a38;
   --ok: #9fd8a4;
+  --moon: #f1e9d8;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Songti SC", serif;
   /* 用系统等宽字体，不在构建时去 Google 拉字体（拉失败会让整个构建挂掉） */
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
@@ -31,11 +34,15 @@
   top: 0;
   bottom: 0;
   width: 50.5%;
-  background: var(--night);
+  /* 两扇门帘合起来是一整片夜空：上面深蓝黑，往下渐渐泛起一点暖色的雾 */
+  background:
+    radial-gradient(120% 60% at 50% 72%, rgba(78, 66, 58, 0.28), transparent 70%),
+    linear-gradient(#03040a 0%, #070912 38%, #12111a 64%, #0b0a0c 66%, #050505 100%);
+  background-size: 198vw 100%;
   transition: transform 0.9s cubic-bezier(0.7, 0, 0.2, 1);
 }
-.curtainL { left: 0; }
-.curtainR { right: 0; }
+.curtainL { left: 0; background-position: left top; }
+.curtainR { right: 0; background-position: right top; }
 .curtain::after {
   content: "";
   position: absolute;
@@ -98,15 +105,34 @@
 .window { position: relative; width: 176px; height: 176px; flex: none; }
 .window svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .window circle { fill: none; stroke-width: 2.5; }
-.track { stroke: #1a1a1a; }
-.arc { stroke: var(--ink); stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
+.track { stroke: rgba(241, 233, 216, 0.08); }
+.arc { stroke: var(--moon); stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
 .glass {
   position: absolute;
   inset: 12px;
   border-radius: 50%;
   overflow: hidden;
   background: #fafafa center 12% / cover no-repeat;
-  box-shadow: 0 0 60px rgba(255, 255, 255, 0.06);
+  /* 月光：一圈暖白的光晕 */
+  box-shadow:
+    0 0 0 1px rgba(241, 233, 216, 0.25),
+    0 0 40px rgba(241, 233, 216, 0.22),
+    0 0 120px rgba(241, 233, 216, 0.1);
+  animation: moonFloat 7s ease-in-out infinite;
+}
+/* 月面上一层淡淡的阴影，让头像像被月光从左上照亮的球 */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, transparent 52%, rgba(20, 18, 30, 0.28) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+@keyframes moonFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
 .glass video {
   position: absolute;
@@ -122,7 +148,26 @@
 
 .mark { text-align: center; }
 .mark h1 { margin: 0; font-family: var(--font-brand), system-ui, sans-serif; font-weight: 700; font-size: clamp(2.4rem, 8vw, 3rem); letter-spacing: -0.03em; line-height: 1; }
-.mark p { margin: 8px 0 0; color: var(--dim); font-size: 0.95rem; min-height: 1.4em; }
+.mark p { margin: 10px 0 0; color: var(--dim); font-family: var(--serif); font-style: italic; font-size: 1.02rem; letter-spacing: 0.01em; min-height: 1.4em; }
+/* 字标微微「融化」：很慢的位移噪声，像热浪里的字 */
+.word { filter: url(#jk-melt); text-shadow: 0 0 24px rgba(241, 233, 216, 0.12); }
+.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* 致敬马格利特《形象的背叛》 */
+.ceci {
+  position: absolute;
+  left: calc(18px + var(--sa-l));
+  bottom: calc(14px + var(--sa-b));
+  margin: 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 0.78rem;
+  color: var(--faint);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.parting .ceci { opacity: 0; }
 .quick .mark p { color: var(--ink); }
 
 .log {
@@ -266,14 +311,17 @@
 .hint { min-height: 1.2em; font-size: 0.8rem; color: var(--dim); text-align: center; margin-top: -10px; }
 .quick .hint { margin-top: 0; font-family: var(--mono); font-size: 0.7rem; color: var(--faint); }
 
-/* 同一会话再次进入：不要日志和按钮，环快速聚拢、Muse 挥手，然后直接进门 */
-.quick .log, .quick .doors, .quick .lang { display: none; }
+/* 同一会话再次进入：不要日志和按钮，漂浮物快速升起、Muse 挥手，然后直接进门 */
+.quick .log, .quick .doors, .quick .lang, .quick .ceci { display: none; }
 
 @media (max-width: 480px) {
   .window { width: 150px; height: 150px; }
 }
 @media (max-width: 400px) {
   .soundTxt small, .door kbd { display: none; }
+}
+@media (max-width: 480px), (max-height: 560px) {
+  .ceci { display: none; }
 }
 @media (hover: none) {
   .door kbd { display: none; }
@@ -282,5 +330,6 @@
 @media (prefers-reduced-motion: reduce) {
   .curtain, .parting .curtainL, .parting .curtainR { transition: opacity 0.4s; transform: none; }
   .parting .curtain { opacity: 0; }
-  .dock::before, .vinyl svg, .eq i, .spin::after { animation: none; }
+  .dock::before, .vinyl svg, .eq i, .spin::after, .glass { animation: none; }
+  .word { filter: none; }
 }
