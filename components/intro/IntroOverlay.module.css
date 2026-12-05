@@ -17,6 +17,7 @@
   --faint: #3a3a38;
   --ok: #9fd8a4;
   --moon: #f1e9d8;
+  --rule: rgba(241, 233, 216, 0.22);
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Songti SC", serif;
   /* 用系统等宽字体，不在构建时去 Google 拉字体（拉失败会让整个构建挂掉） */
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -91,16 +92,20 @@
 .lang {
   position: absolute;
   top: calc(16px + var(--sa-t));
-  right: calc(16px + var(--sa-r));
+  right: calc(28px + var(--sa-r));
+  z-index: 2;
   background: none;
-  border: 1px solid #262626;
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 2px 0;
+  font-family: var(--serif);
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
   color: var(--dim);
   cursor: pointer;
 }
-.lang:hover { color: var(--ink); border-color: #444; }
+.lang:hover { color: var(--ink); border-color: var(--ink); }
 
 .window { position: relative; width: 176px; height: 176px; flex: none; }
 .window svg { position: absolute; inset: 0; transform: rotate(-90deg); }
@@ -153,21 +158,78 @@
 .word { filter: url(#jk-melt); text-shadow: 0 0 24px rgba(241, 233, 216, 0.12); }
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-/* 致敬马格利特《形象的背叛》 */
-.ceci {
+/* ---------- 杂志排版：刊头 / 引题 / 图注 / 目录 / 页脚 ---------- */
+.masthead, .footer {
   position: absolute;
-  left: calc(18px + var(--sa-l));
+  left: calc(28px + var(--sa-l));
+  right: calc(28px + var(--sa-r));
+  display: flex;
+  align-items: baseline;
+  gap: 24px;
+  font-family: var(--serif);
+  color: var(--dim);
+  pointer-events: none;
+  z-index: 1;
+}
+.masthead {
+  top: calc(18px + var(--sa-t));
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  /* 给右上角的语言按钮留位置 */
+  padding-right: 56px;
+}
+.mastTitle { font-size: 1rem; font-style: italic; color: var(--ink); letter-spacing: 0.01em; }
+.mastIssue {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.footer {
   bottom: calc(14px + var(--sa-b));
+  justify-content: space-between;
+  padding-top: 9px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.78rem;
+}
+.ceci { font-style: italic; color: #6d6a64; letter-spacing: 0.02em; }
+.folio { font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase; color: #6d6a64; }
+.parting .masthead, .parting .footer { opacity: 0; transition: opacity 0.3s ease; }
+
+/* 字标上面的引题：小号大写字母，两边一小段细线 */
+.mark .kicker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  min-height: 0;
+  font-family: var(--mono);
+  font-style: normal;
+  font-size: 0.64rem;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.mark .kicker::before, .mark .kicker::after { content: ""; width: 28px; height: 1px; background: var(--rule); }
+
+/* 头像旁边的图注，像杂志配图的说明 */
+.fig {
+  position: absolute;
+  left: calc(100% + 34px);
+  top: 50%;
+  width: 170px;
   margin: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--rule);
   font-family: var(--serif);
   font-style: italic;
   font-size: 0.78rem;
-  color: var(--faint);
-  letter-spacing: 0.02em;
-  pointer-events: none;
-  transition: opacity 0.3s ease;
+  line-height: 1.4;
+  color: var(--dim);
+  transform: translateY(-50%);
 }
-.parting .ceci { opacity: 0; }
 .quick .mark p { color: var(--ink); }
 
 .log {
@@ -175,11 +237,22 @@
   font-size: 0.74rem;
   color: var(--dim);
   display: grid;
-  gap: 4px;
-  width: min(330px, 100%);
+  gap: 6px;
+  width: min(360px, 100%);
 }
-.row { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 10px; align-items: baseline; }
-.rowKey { color: var(--faint); }
+.logHead {
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+.row { display: grid; grid-template-columns: 1.8em 4.5em 1fr auto; gap: 10px; align-items: baseline; }
+.rowNum { font-family: var(--serif); font-size: 0.82rem; color: var(--dim); }
+.done .rowNum { color: var(--ink); }
+.rowKey { color: var(--faint); text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.66rem; }
 .rowText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rowVal { color: var(--faint); }
 .done .rowVal { color: var(--ok); }
@@ -312,7 +385,7 @@
 .quick .hint { margin-top: 0; font-family: var(--mono); font-size: 0.7rem; color: var(--faint); }
 
 /* 同一会话再次进入：不要日志和按钮，漂浮物快速升起、Muse 挥手，然后直接进门 */
-.quick .log, .quick .doors, .quick .lang, .quick .ceci { display: none; }
+.quick .log, .quick .doors, .quick .lang, .quick .footer, .quick .fig { display: none; }
 
 @media (max-width: 480px) {
   .window { width: 150px; height: 150px; }
@@ -320,8 +393,19 @@
 @media (max-width: 400px) {
   .soundTxt small, .door kbd { display: none; }
 }
-@media (max-width: 480px), (max-height: 560px) {
+/* 图注只在头像旁边有空的时候出现 */
+@media (max-width: 760px) {
+  .fig { display: none; }
+}
+@media (max-width: 480px) {
+  .masthead, .footer { left: calc(16px + var(--sa-l)); right: calc(16px + var(--sa-r)); }
+  .lang { right: calc(16px + var(--sa-r)); }
+  .mastIssue { display: none; }
   .ceci { display: none; }
+  .footer { justify-content: center; }
+}
+@media (max-height: 620px) {
+  .footer { display: none; }
 }
 @media (hover: none) {
   .door kbd { display: none; }

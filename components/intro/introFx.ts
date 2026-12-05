@@ -289,8 +289,8 @@ export function createIntroFx(back: HTMLCanvasElement, front: HTMLCanvasElement,
     bc.clearRect(0, 0, w, h)
     fc.clearRect(0, 0, w, h)
 
-    // 地平线：在月亮下沿稍下面一点
-    const hy = Math.min(h - 40, cy + wd * 0.62) - sway.y * 6
+    // 地平线：贴着月亮下沿，引题和字标都落在地面上
+    const hy = Math.min(h - 40, cy + wd * 0.5 + 6) - sway.y * 6
 
     // ---- 星点（只在地平线以上）
     bc.fillStyle = `rgba(${INK},1)`

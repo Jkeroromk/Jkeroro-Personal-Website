@@ -53,6 +53,9 @@ const T = {
     keys: 'Enter 进入 · M 开关音乐',
     slowHint: '音乐还在路上，进来后会自己接上',
     lang: 'EN', langLabel: 'Switch to English',
+    masthead: 'Jkeroro 月刊', kicker: '超现实特辑', contents: '目录',
+    fig: '图 1 — 我的 Muse，权当月亮', folio: '第 01 页',
+    issue: (d: Date) => `第 ${d.getMonth() + 1} 期 · ${d.getFullYear()} 年 ${d.getMonth() + 1} 月`,
   },
   en: {
     tag: 'Welcome to my Cozy Place', back: 'Welcome back', skip: 'tap anywhere to skip',
@@ -61,6 +64,9 @@ const T = {
     keys: 'Enter to come in · M toggles music',
     slowHint: 'Music is still on its way. It will start once it arrives.',
     lang: '中', langLabel: '切换到中文',
+    masthead: 'The Jkeroro Monthly', kicker: 'The Surreal Issue', contents: 'Contents',
+    fig: 'Fig. 1 — My Muse, standing in for the moon', folio: 'p. 01',
+    issue: (d: Date) => `Nº ${String(d.getMonth() + 1).padStart(2, '0')} · ${d.toLocaleString('en-US', { month: 'long', year: 'numeric' })}`,
   },
 } as const
 
@@ -333,6 +339,12 @@ export default function IntroOverlay() {
       <div className={`${s.curtain} ${s.curtainR}`} />
       <canvas ref={backRef} className={s.fx} aria-hidden="true" />
 
+      {/* 杂志刊头：刊名 + 期号，下面一条细线 */}
+      <header className={`${s.masthead} ${s.late}`} aria-hidden="true">
+        <span className={s.mastTitle}>{t.masthead}</span>
+        <span className={s.mastIssue}>{mounted ? t.issue(new Date()) : ''}</span>
+      </header>
+
       <div className={s.content}>
         <button type="button" className={`${s.lang} ${s.late}`} onClick={toggleLang} aria-label={t.langLabel}>
           {t.lang}
@@ -348,6 +360,7 @@ export default function IntroOverlay() {
               strokeDashoffset={C * (1 - progress)}
             />
           </svg>
+          <p className={`${s.fig} ${s.late}`}>{t.fig}</p>
           <div className={s.glass} style={{ backgroundImage: `url(${AVATAR.poster})` }}>
             <video
               ref={idleRef}
@@ -373,15 +386,18 @@ export default function IntroOverlay() {
         </div>
 
         <div className={s.mark}>
+          <p className={`${s.kicker} ${s.late}`} aria-hidden="true">{t.kicker}</p>
           <h1 className={s.word}>Jkeroro</h1>
           <p className={s.late}>{mounted ? (mode === 'quick' ? t.back : t.tag) : ''}</p>
         </div>
 
         <div className={`${s.log} ${s.late}`} aria-live="polite">
-          {mounted && STAGES.map(k => {
+          <div className={s.logHead} aria-hidden="true">{t.contents}</div>
+          {mounted && STAGES.map((k, i) => {
             const [key, text] = t.stages[k]
             return (
               <div key={k} className={`${s.row} ${done[k] ? s.done : ''}`}>
+                <span className={s.rowNum} aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                 <span className={s.rowKey}>{key}</span>
                 <span className={s.rowText}>{text}</span>
                 <span className={`${s.rowVal} ${done[k] ? '' : s.spin}`}>{done[k] ? 'ok' : ''}</span>
@@ -446,7 +462,11 @@ export default function IntroOverlay() {
           <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </svg>
-      <p className={`${s.ceci} ${s.late}`} aria-hidden="true">Ceci n&apos;est pas un chargement.</p>
+      {/* 页脚：一条细线，左边是致敬马格利特的小字，右边是页码 */}
+      <footer className={`${s.footer} ${s.late}`} aria-hidden="true">
+        <span className={s.ceci}>Ceci n&apos;est pas un chargement.</span>
+        <span className={s.folio}>jkeroro.com — {t.folio}</span>
+      </footer>
     </div>
   )
 }
