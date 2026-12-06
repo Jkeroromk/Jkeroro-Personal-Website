@@ -46,12 +46,12 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
 
   // ── 渲染器（创建失败会抛错，外面接住后退回旧版列表） ──
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' })
-  let dpr = Math.min(window.devicePixelRatio || 1, 2)
+  let dpr = Math.min(window.devicePixelRatio || 1, 1.5)
   renderer.setPixelRatio(dpr)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   const canvas = renderer.domElement
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;outline:none'
   canvas.tabIndex = -1
@@ -66,7 +66,7 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
   spot.position.set(0.8, 4.6, 5.2)
   spot.target.position.set(0, -0.2, 0)
   spot.castShadow = true
-  spot.shadow.mapSize.set(1024, 1024)
+  spot.shadow.mapSize.set(512, 512)
   spot.shadow.bias = -0.0004
   scene.add(spot, spot.target)
   const fill = new THREE.PointLight(0xaabbff, 4, 14)
@@ -74,7 +74,8 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
   scene.add(fill)
 
   // ── 黑板 ──
-  const board = createBoard({ aspect: BOARD_ASPECT, title: opts.title, subtitle: opts.subtitle, locale: opts.locale })
+  // 贴图 1152 宽：黑板在页面上最宽 550px，这已经是 2 倍清晰度，再大只是白白多传显卡
+  const board = createBoard({ aspect: BOARD_ASPECT, title: opts.title, subtitle: opts.subtitle, locale: opts.locale, scale: 0.75 })
   const tex = new THREE.CanvasTexture(board.out)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
@@ -158,7 +159,6 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
   const pageLabel = () => (pages.length > 1 ? `${page + 1} / ${pages.length}` : '')
   function redrawText() {
     board.drawText(placed, progress, pageLabel())
-    board.compose()
     dirtyTex = true
     kick()
   }
@@ -183,7 +183,7 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     })
   }
 
-  // 板擦横着来回擦 rows 趟
+  // 板擦横着来回擦 rows 趟（节奏和黑胶翻唱片差不多，整次换页一秒内）
   async function wipe(rows: number, y0: number, y1: number, textToo: boolean) {
     const facing = new THREE.Euler(Math.PI / 2, 0, 0) // 毡面贴着黑板
     const r = (y1 - y0) / rows / 2 + 30
@@ -193,10 +193,10 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
       const xs = i % 2 ? [board.width - 120, 120] : [120, board.width - 120]
       pts.push([xs[0], y], [xs[1], y])
     }
-    await moveTo(eraser, toLocal(pts[0][0], pts[0][1], 0.08), facing, 0.45)
+    await moveTo(eraser, toLocal(pts[0][0], pts[0][1], 0.08), facing, 0.2)
     let last = pts[0]
     const seg = pts.length - 1
-    await tween(0.28 * seg, k => {
+    await tween(0.075 * seg, k => {
       const f = k * seg
       const i = Math.min(seg - 1, Math.floor(f))
       const t = f - i
@@ -206,41 +206,51 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
       else board.eraseDoodles(last[0], last[1], x, y, r)
       last = [x, y]
       eraser.position.copy(toLocal(x, y, 0.08 + Math.sin(f * Math.PI) * 0.01))
-      board.compose()
       dirtyTex = true
     })
     if (!textToo) board.clearDoodles()
-    board.compose()
     dirtyTex = true
-    await moveTo(eraser, eraserRest.p, eraserRest.r, 0.45)
+    kick()
   }
+  const eraserHome = () => moveTo(eraser, eraserRest.p, eraserRest.r, 0.25)
 
-  // 一条条写出来；pen = 是否有粉笔跟着写
+  // 写字：只把新出现的字补画上去，不整张重画
+  // pen = 有粉笔跟着一个字一个字写（新留言）；否则整页几条一起快速写出来（翻页）
   async function write(items: PlacedEntry[], pen: boolean) {
-    progress = new Map(items.map(it => [it.id, 0]))
-    for (const it of placed) if (!progress.has(it.id)) progress.set(it.id, 1)
+    progress = new Map(placed.map(it => [it.id, items.includes(it) ? 0 : 1]))
     redrawText()
-    const chalk = chalks[1]
+    const shown = new Map(items.map(it => [it.id, 0]))
+    const step = (it: PlacedEntry, k: number) => {
+      const total = it.glyphs.length + it.sign.length
+      const n = Math.floor(k * total + 1e-6)
+      const prev = shown.get(it.id) ?? 0
+      if (n > prev) {
+        board.drawGlyphs(it, prev, n)
+        shown.set(it.id, n)
+        if (n >= total) board.drawMeta(it)
+        dirtyTex = true
+      }
+    }
     if (pen) {
-      const p = board.penAt(items[0], 0)
-      await moveTo(chalk, toLocal(p.x, p.y, 0.16), new THREE.Euler(-0.5, 0, -0.5), 0.5)
-    }
-    for (const it of items) {
+      const chalk = chalks[1]
+      const it = items[0]
+      const p0 = board.penAt(it, 0)
+      await moveTo(chalk, toLocal(p0.x, p0.y, 0.16), new THREE.Euler(-0.5, 0, -0.5), 0.35)
       const n = it.glyphs.length + it.sign.length
-      const dur = pen ? clamp(n * 0.07, 0.8, 4) : clamp(n * 0.014, 0.3, 0.9)
-      await tween(dur, k => {
-        progress!.set(it.id, k)
-        if (pen) {
-          const p = board.penAt(it, k)
-          const v = toLocal(p.x, p.y, 0.16)
-          chalk.position.set(v.x + Math.sin(k * 90) * 0.01, v.y + Math.cos(k * 70) * 0.012, v.z)
-        }
-        redrawText()
+      await tween(clamp(n * 0.05, 0.6, 3), k => {
+        step(it, k)
+        const p = board.penAt(it, k)
+        const v = toLocal(p.x, p.y, 0.16)
+        chalk.position.set(v.x + Math.sin(k * 90) * 0.01, v.y + Math.cos(k * 70) * 0.012, v.z)
       })
+      step(it, 1)
+      progress = null
+      await moveTo(chalk, chalkRest[1].p, chalkRest[1].r, 0.35)
+      return
     }
+    await tween(0.45, k => { for (const it of items) step(it, k) })
+    for (const it of items) step(it, 1)
     progress = null
-    redrawText()
-    if (pen) await moveTo(chalk, chalkRest[1].p, chalkRest[1].r, 0.55)
   }
 
   function lay() {
@@ -267,12 +277,11 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     if (o.writeId) {
       run(async () => {
         const wasOther = page !== 0
-        if (wasOther) await wipe(4, board.top - 20, board.bottom, true)
+        if (wasOther) { await wipe(3, board.top - 20, board.bottom, true); eraserHome() }
         page = 0
         lay()
         const target = placed.find(p => p.id === o.writeId)
         if (target) {
-          progress = new Map(placed.map(p => [p.id, p.id === o.writeId ? 0 : 1]))
           await write([target], true)
         } else redrawText()
       })
@@ -289,16 +298,16 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     const target = clamp(p, 0, pages.length - 1)
     if (target === page) return
     run(async () => {
-      await wipe(4, board.top - 20, board.bottom, true)
+      await wipe(3, board.top - 20, board.bottom, true)
       page = target
       lay()
-      await write(placed, false)
+      await Promise.all([eraserHome(), write(placed, false)])
     })
   }
 
   function wipeDoodles() {
     if (!board.hasDoodles()) return
-    run(() => wipe(5, 40, board.height - 40, false))
+    run(async () => { await wipe(4, 40, board.height - 40, false); await eraserHome() })
   }
 
   // ── 指针：点击 / 画画 / 视差 ──
@@ -341,7 +350,6 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
         if (p?.kind === 'board') {
           if (down.last) board.doodle(down.last[0], down.last[1], p.x, p.y)
           down.last = [p.x, p.y]
-          board.compose()
           dirtyTex = true
           kick()
         } else down.last = null
@@ -424,6 +432,7 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     if (!raf && !inFrame && !disposed) raf = requestAnimationFrame(frame)
   }
   let slow = 0
+  let lastUpload = 0
   let last = performance.now()
   function frame() {
     raf = 0
@@ -443,17 +452,21 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     rig.rotation.y = -0.09 + tilt.x * 0.12
     rig.rotation.x = tilt.y * 0.05
     const settling = Math.abs(tiltTarget.x - tilt.x) + Math.abs(tiltTarget.y - tilt.y) > 0.001
-    if (dirtyTex) { tex.needsUpdate = true; dirtyTex = false }
+    // 贴图最多每秒 30 次重新合成 + 上传显卡（写字 / 擦黑板时最吃的就是这一步）
+    let pendingTex = false
+    if (dirtyTex) {
+      if (now - lastUpload >= 33) { board.compose(); tex.needsUpdate = true; dirtyTex = false; lastUpload = now }
+      else pendingTex = true
+    }
     renderer.render(scene, camera)
     needsFrame = false
     // 掉帧就降分辨率
-    if (dt > 40 && tweens.size) { if (++slow > 20 && dpr > 1) { dpr = 1; renderer.setPixelRatio(1); resize(); slow = 0 } } else slow = 0
+    if (dt > 40 && tweens.size) { if (++slow > 12) { spot.castShadow = false; if (dpr > 1) { dpr = 1; renderer.setPixelRatio(1); resize() } slow = 0 } } else slow = 0
     inFrame = false
-    if (tweens.size || settling || needsFrame) raf = requestAnimationFrame(frame)
+    if (tweens.size || settling || needsFrame || pendingTex) raf = requestAnimationFrame(frame)
   }
 
   board.drawText([], null)
-  board.compose()
 
   return {
     setEntries,

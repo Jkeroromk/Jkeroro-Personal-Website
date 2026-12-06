@@ -27,7 +27,7 @@ export interface BoardEntry {
   wows: number
 }
 
-export interface Glyph { ch: string; x: number; y: number }
+export interface Glyph { ch: string; x: number; y: number; w: number }
 
 /** 一条留言在黑板上的排版结果（贴图像素坐标） */
 export interface PlacedEntry {
@@ -97,8 +97,9 @@ function glyphsOf(ctx: CanvasRenderingContext2D, lines: string[], lineH: number,
   lines.forEach((l, i) => {
     let x = x0
     for (const ch of Array.from(l)) {
-      out.push({ ch, x, y: y0 + i * lineH })
-      x += ctx.measureText(ch).width
+      const w = ctx.measureText(ch).width
+      out.push({ ch, x, y: y0 + i * lineH, w })
+      x += w
     }
   })
   return out
@@ -117,6 +118,10 @@ export interface Board {
   layout(entries: BoardEntry[]): PlacedEntry[]
   /** 重画字：progress 为 null = 全写完；否则 Map<id, 已写出的比例 0..1> */
   drawText(items: PlacedEntry[], progress?: Map<string, number> | null, pageLabel?: string): void
+  /** 增量写字：只画第 from..to 个字（写字动画用，不整张重画） */
+  drawGlyphs(item: PlacedEntry, from: number, to: number): void
+  /** 一条写完后补上日期 / 回应数 / 置顶星 */
+  drawMeta(item: PlacedEntry): void
   /** 某条留言当前最后一个字的位置（粉笔头跟着它走） */
   penAt(item: PlacedEntry, p: number): { x: number; y: number }
   /** 板擦擦过一段：抠掉字 + 在底板留下灰印 */
@@ -130,19 +135,21 @@ export interface Board {
   hit(items: PlacedEntry[], x: number, y: number): PlacedEntry | null
 }
 
-export function createBoard(opts: { aspect: number; title: string; subtitle: string; locale: string }): Board {
+export function createBoard(opts: { aspect: number; title: string; subtitle: string; locale: string; scale?: number }): Board {
+  // 排版一律用 1536 宽的"逻辑像素"；实际画布按 scale 缩小（省内存、省每帧上传到显卡的量）
   const W = TEX_W
   const H = Math.round(TEX_W / opts.aspect)
-  const out = canvas(W, H)
-  const base = canvas(W, H)
-  const doodleC = canvas(W, H)
-  const text = canvas(W, H)
-  const grain = canvas(W, H)
+  const k = opts.scale ?? 1
+  const PW = Math.round(W * k), PH = Math.round(H * k)
+  const out = canvas(PW, PH)
+  const base = canvas(PW, PH)
+  const doodleC = canvas(PW, PH)
+  const text = canvas(PW, PH)
   const octx = out.getContext('2d')!
   const bctx = base.getContext('2d')!
   const dctx = doodleC.getContext('2d')!
   const tctx = text.getContext('2d')!
-  const gctx = grain.getContext('2d')!
+  for (const c of [bctx, dctx, tctx]) c.setTransform(k, 0, 0, k, 0, 0)
   let doodled = false
 
   // 底板：深灰黑 + 一层层擦过的灰印 + 细噪点
@@ -163,22 +170,36 @@ export function createBoard(opts: { aspect: number; title: string; subtitle: str
       bctx.fillRect(-rw, -rw, rw * 2, rw * 2)
       bctx.restore()
     }
-    const id = bctx.getImageData(0, 0, W, H)
+    // 细噪点：一块 256 的小图平铺，不逐像素算整张
+    const tile = canvas(256, 256)
+    const tc = tile.getContext('2d')!
+    const id = tc.createImageData(256, 256)
     const d = id.data
     for (let i = 0; i < d.length; i += 4) {
-      const n = (rnd() - 0.5) * 9
-      d[i] += n; d[i + 1] += n; d[i + 2] += n
+      const n = rnd() < 0.5 ? 255 : 0
+      d[i] = d[i + 1] = d[i + 2] = n
+      d[i + 3] = Math.round(rnd() * 9)
     }
-    bctx.putImageData(id, 0, 0)
+    tc.putImageData(id, 0, 0)
+    bctx.fillStyle = bctx.createPattern(tile, 'repeat')!
+    bctx.fillRect(0, 0, W, H)
   }
-  // 粉笔颗粒遮罩（一次生成，之后每次 destination-out 用）
-  {
+  // 粉笔颗粒遮罩：一块 512 的小图平铺，destination-out 用
+  const grainPat = (() => {
     const rnd = seeded(11)
-    const n = Math.round((W * H) / 70)
-    for (let i = 0; i < n; i++) {
-      gctx.fillStyle = `rgba(0,0,0,${0.35 + rnd() * 0.6})`
-      gctx.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2.2, 1 + rnd() * 2.2)
+    const g = canvas(512, 512)
+    const gc = g.getContext('2d')!
+    for (let i = 0; i < (512 * 512) / 70; i++) {
+      gc.fillStyle = `rgba(0,0,0,${0.35 + rnd() * 0.6})`
+      gc.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 2.2, 1 + rnd() * 2.2)
     }
+    return tctx.createPattern(g, 'repeat')!
+  })()
+  function grainRect(x: number, y: number, w: number, h: number) {
+    tctx.globalCompositeOperation = 'destination-out'
+    tctx.fillStyle = grainPat
+    tctx.fillRect(x, y, w, h)
+    tctx.globalCompositeOperation = 'source-over'
   }
 
   const PAD = 92
@@ -325,32 +346,60 @@ export function createBoard(opts: { aspect: number; title: string; subtitle: str
           tctx.fillText(g.ch, g.x, g.y)
         }
       }
-      if (p >= 1) {
-        tctx.globalAlpha = 0.5
-        tctx.font = `${Math.round(it.size * 0.5)}px "Outfit", system-ui, sans-serif`
-        tctx.fillStyle = 'rgb(238,238,230)'
-        tctx.fillText(it.meta, it.metaPos.x, it.metaPos.y)
-        tctx.globalAlpha = 1
-        if (it.pinned) {
-          // 置顶：左边画一颗粉笔星
-          setChalk(tctx, 0.75)
-          tctx.lineWidth = 4
-          tctx.beginPath()
-          for (let k = 0; k < 5; k++) {
-            const a = -Math.PI / 2 + (k * 4 * Math.PI) / 5
-            const x = -40 + Math.cos(a) * 18, y = it.size * 0.45 + Math.sin(a) * 18
-            if (k) tctx.lineTo(x, y)
-            else tctx.moveTo(x, y)
-          }
-          tctx.closePath()
-          tctx.stroke()
-        }
-      }
+      if (p >= 1) metaOf(it)
       tctx.restore()
     }
-    tctx.globalCompositeOperation = 'destination-out'
-    tctx.drawImage(grain, 0, 0)
-    tctx.globalCompositeOperation = 'source-over'
+    grainRect(0, 0, W, H)
+  }
+
+  function metaOf(it: PlacedEntry) {
+    tctx.globalAlpha = 0.5
+    tctx.font = `${Math.round(it.size * 0.5)}px "Outfit", system-ui, sans-serif`
+    tctx.fillStyle = 'rgb(238,238,230)'
+    tctx.fillText(it.meta, it.metaPos.x, it.metaPos.y)
+    tctx.globalAlpha = 1
+    if (!it.pinned) return
+    // 置顶：左边画一颗粉笔星
+    setChalk(tctx, 0.75)
+    tctx.lineWidth = 4
+    tctx.beginPath()
+    for (let j = 0; j < 5; j++) {
+      const a = -Math.PI / 2 + (j * 4 * Math.PI) / 5
+      const x = -40 + Math.cos(a) * 18, y = it.size * 0.45 + Math.sin(a) * 18
+      if (j) tctx.lineTo(x, y)
+      else tctx.moveTo(x, y)
+    }
+    tctx.closePath()
+    tctx.stroke()
+  }
+
+  function drawGlyphs(it: PlacedEntry, from: number, to: number) {
+    if (to <= from) return
+    tctx.save()
+    tctx.translate(it.ox, it.oy)
+    tctx.rotate(it.rot)
+    tctx.textBaseline = 'top'
+    for (let i = from; i < to; i++) {
+      const body = i < it.glyphs.length
+      const g = body ? it.glyphs[i] : it.sign[i - it.glyphs.length]
+      if (!g) continue
+      const size = body ? it.size : it.size * 0.78
+      setChalk(tctx, body ? 0.93 : 0.62)
+      tctx.font = font(size)
+      tctx.fillText(g.ch, g.x, g.y)
+      // 只在这个字的格子里加颗粒（格子互不重叠，不会重复抠）
+      grainRect(g.x, g.y - size * 0.06, g.w, size * 1.12)
+    }
+    tctx.restore()
+  }
+
+  function drawMeta(it: PlacedEntry) {
+    tctx.save()
+    tctx.translate(it.ox, it.oy)
+    tctx.rotate(it.rot)
+    tctx.textBaseline = 'top'
+    metaOf(it)
+    tctx.restore()
   }
 
   function penAt(it: PlacedEntry, p: number) {
@@ -377,9 +426,6 @@ export function createBoard(opts: { aspect: number; title: string; subtitle: str
     softStroke(tctx, x0, y0, x1, y1, r)
     tctx.globalCompositeOperation = 'source-over'
     eraseDoodles(x0, y0, x1, y1, r)
-    // 擦过的地方留一点灰
-    bctx.strokeStyle = 'rgba(255,255,255,0.018)'
-    softStroke(bctx, x0, y0, x1, y1, r * 0.9)
   }
 
   function eraseDoodles(x0: number, y0: number, x1: number, y1: number, r: number) {
@@ -430,7 +476,7 @@ export function createBoard(opts: { aspect: number; title: string; subtitle: str
 
   return {
     out, width: W, height: H, top, bottom,
-    paginate, layout, drawText, penAt, erase, doodle, eraseDoodles,
+    paginate, layout, drawText, drawGlyphs, drawMeta, penAt, erase, doodle, eraseDoodles,
     clearDoodles() { dctx.clearRect(0, 0, W, H); doodled = false },
     hasDoodles: () => doodled,
     compose, hit,
