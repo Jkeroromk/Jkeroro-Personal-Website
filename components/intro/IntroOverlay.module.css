@@ -1,6 +1,7 @@
-/* 开场遮罩
-   布局：一屏黑底；中间是亮着的圆窗（Muse 头像）+ 进度环，下面是字标、三行加载日志、进门胶囊。
-   进门时遮罩像门帘一样从中间往两边拉开，首页已经在下面渲染好了。 */
+/* 开场遮罩 — 单色雪原
+   布局：整屏是 snowWorld.ts 画的灰白雪原和冰块砌成的 JK 标志；
+   左上品牌、右上语言 + Manifesto；下方是 Muse 的冰窗、加载进度和进门胶囊。
+   进门时镜头推进冰雕、雾气变白，整层淡出，首页已经在下面渲染好了。 */
 
 @property --ang {
   syntax: "<angle>";
@@ -9,12 +10,13 @@
 }
 
 .root {
-  --night: #050505;
-  --panel: #0c0c0d;
-  --ink: #f4f4f2;
-  --dim: #8a8a86;
-  --faint: #3a3a38;
-  --ok: #9fd8a4;
+  --night: #0b0c0e;
+  --panel: rgba(16, 17, 20, 0.82);
+  --ink: #ffffff;
+  --dim: rgba(255, 255, 255, 0.78);
+  --faint: rgba(255, 255, 255, 0.55);
+  --ok: #ffffff;
+  --shadow: 0 1px 10px rgba(40, 44, 52, 0.35);
   /* 用系统等宽字体，不在构建时去 Google 拉字体（拉失败会让整个构建挂掉） */
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
@@ -23,45 +25,29 @@
   z-index: 9999;
   color: var(--ink);
   color-scheme: dark;
+  overflow: hidden;
+  transition: opacity 0.45s ease 0.8s;
 }
+.parting { opacity: 0; pointer-events: none; }
 
-/* ---------- 门帘 ---------- */
-.curtain {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 50.5%;
-  background: var(--night);
-  transition: transform 0.9s cubic-bezier(0.7, 0, 0.2, 1);
-}
-.curtainL { left: 0; }
-.curtainR { right: 0; }
-.curtain::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: linear-gradient(transparent, #2a2a2a 30%, #2a2a2a 70%, transparent);
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.curtainL::after { right: 0; }
-.curtainR::after { left: 0; }
-.parting .curtain::after { opacity: 1; }
-.parting .curtainL { transform: translateX(-101%); transition-delay: 0.25s; }
-.parting .curtainR { transform: translateX(101%); transition-delay: 0.25s; }
-
-/* ---------- 3D 画布 ---------- */
-.fx {
+/* 3D 还没加载出来时的底色：和雾一个颜色，下面一点雪地的白 */
+.sky {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  transition: opacity 0.5s ease 0.7s;
+  background: linear-gradient(180deg, #b4b8bf 0%, #b9bdc4 55%, #d9dce1 100%);
 }
-.parting .fx { opacity: 0; }
+.scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* 一层很淡的颗粒，像胶片 */
+.root::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 
 /* ---------- 内容 ---------- */
 .content {
@@ -70,43 +56,99 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 22px;
-  padding: var(--sa-t) calc(16px + var(--sa-r)) var(--sa-b) calc(16px + var(--sa-l));
-  transition: opacity 0.3s ease, transform 0.4s ease;
+  gap: 14px;
+  padding: calc(24px + var(--sa-t)) calc(16px + var(--sa-r)) calc(22px + var(--sa-b)) calc(16px + var(--sa-l));
+  text-shadow: var(--shadow);
+  transition: opacity 0.35s ease;
 }
-.parting .content { opacity: 0; transform: scale(0.97); }
+.content { z-index: 1; }
+/* 底部压一点暗，让白字在雪地上看得清 */
+.content::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 42%;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(transparent, rgba(26, 29, 34, 0.5));
+}
+.parting .content { opacity: 0; }
+.spacer { flex: 1; }
 
-/* 语言、日志这类文字等客户端知道语言后再淡入，避免先闪一下英文 */
-.late { opacity: 0; transition: opacity 0.4s ease; }
+/* 语言、文字等客户端知道语言后再淡入，避免先闪一下英文 */
+.late { opacity: 0; transition: opacity 0.6s ease 0.3s; }
 .mounted .late { opacity: 1; }
 
-.lang {
+/* 左上：品牌 */
+.brand {
   position: absolute;
-  top: calc(16px + var(--sa-t));
-  right: calc(16px + var(--sa-r));
-  background: none;
-  border: 1px solid #262626;
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  color: var(--dim);
-  cursor: pointer;
+  top: calc(26px + var(--sa-t));
+  left: calc(28px + var(--sa-l));
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
 }
-.lang:hover { color: var(--ink); border-color: #444; }
+.brand svg { width: 34px; height: 34px; flex: none; filter: drop-shadow(var(--shadow)); }
+.brand div { display: grid; gap: 2px; }
+.brand strong {
+  font-family: var(--font-brand), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.brand small, .manifesto {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
 
-.window { position: relative; width: 176px; height: 176px; flex: none; }
-.window svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-.window circle { fill: none; stroke-width: 2.5; }
-.track { stroke: #1a1a1a; }
-.arc { stroke: var(--ink); stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
-.glass {
+/* 右上：语言 + Manifesto */
+.side {
   position: absolute;
-  inset: 12px;
+  top: calc(22px + var(--sa-t));
+  right: calc(28px + var(--sa-r));
+  display: grid;
+  justify-items: end;
+  gap: 14px;
+}
+.lang {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  color: var(--ink);
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.lang:hover { background: rgba(255, 255, 255, 0.24); }
+.manifesto { display: grid; text-align: right; line-height: 1.55; }
+.manifesto span:first-child { color: var(--ink); margin-bottom: 4px; }
+
+/* Muse 的冰窗：磨砂冰圈里的头像 */
+.window {
+  position: relative;
+  width: 104px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  padding: 6px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.75), rgba(214, 222, 232, 0.35));
+  box-shadow: 0 10px 30px rgba(60, 66, 78, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+}
+.glass {
+  position: relative;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
   overflow: hidden;
   background: #fafafa center 12% / cover no-repeat;
-  box-shadow: 0 0 60px rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(120, 130, 145, 0.35);
 }
 .glass video {
   position: absolute;
@@ -120,25 +162,37 @@
 }
 .glass video.on { opacity: 1; }
 
-.mark { text-align: center; }
-.mark h1 { margin: 0; font-family: var(--font-brand), system-ui, sans-serif; font-weight: 700; font-size: clamp(2.4rem, 8vw, 3rem); letter-spacing: -0.03em; line-height: 1; }
-.mark p { margin: 8px 0 0; color: var(--dim); font-size: 0.95rem; min-height: 1.4em; }
-.quick .mark p { color: var(--ink); }
+.mark { text-align: center; margin-top: -2px; }
+.mark p { margin: 0; color: var(--ink); font-size: 0.95rem; min-height: 1.4em; }
 
 .log {
   font-family: var(--mono);
-  font-size: 0.74rem;
-  color: var(--dim);
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
   display: grid;
-  gap: 4px;
-  width: min(330px, 100%);
+  gap: 8px;
+  width: min(280px, 100%);
 }
-.row { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 10px; align-items: baseline; }
-.rowKey { color: var(--faint); }
-.rowText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.rowVal { color: var(--faint); }
-.done .rowVal { color: var(--ok); }
-.done .rowText { color: #b9b9b5; }
+.bar { height: 2px; background: rgba(255, 255, 255, 0.28); overflow: hidden; }
+.bar i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: #fff;
+  box-shadow: 0 0 8px #fff;
+  transition: transform 0.8s cubic-bezier(0.3, 0, 0.2, 1);
+}
+.meta { display: flex; justify-content: space-between; align-items: baseline; }
+.chips { display: flex; gap: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; transition: color 0.3s; }
+.chip i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); flex: none; }
+.chip.done { color: var(--ink); }
+.chip.done i { background: var(--ok); box-shadow: 0 0 6px #fff; }
+.chip i.spin { background: none; width: auto; height: auto; border-radius: 0; color: var(--dim); font-style: normal; line-height: 1; box-shadow: none; }
+.pct { color: var(--ink); font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .spin::after { content: "⠋"; animation: spin 0.8s steps(1) infinite; }
 @keyframes spin {
   0% { content: "⠋"; } 12% { content: "⠙"; } 25% { content: "⠹"; } 37% { content: "⠸"; }
@@ -263,14 +317,21 @@
 
 .sound:focus-visible, .door:focus-visible, .lang:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
-.hint { min-height: 1.2em; font-size: 0.8rem; color: var(--dim); text-align: center; margin-top: -10px; }
-.quick .hint { margin-top: 0; font-family: var(--mono); font-size: 0.7rem; color: var(--faint); }
+.hint { min-height: 1.2em; font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.04em; color: var(--dim); text-align: center; }
 
-/* 同一会话再次进入：不要日志和按钮，环快速聚拢、Muse 挥手，然后直接进门 */
-.quick .log, .quick .doors, .quick .lang { display: none; }
+/* 同一会话再次进入：不要日志和按钮，冰块快速落位、Muse 挥手，然后直接进门 */
+.quick .log, .quick .doors, .quick .side .lang { display: none; }
 
-@media (max-width: 480px) {
-  .window { width: 150px; height: 150px; }
+@media (max-width: 600px) {
+  .brand { left: calc(18px + var(--sa-l)); top: calc(18px + var(--sa-t)); }
+  .brand svg { width: 28px; height: 28px; }
+  .side { right: calc(18px + var(--sa-r)); top: calc(16px + var(--sa-t)); }
+  .manifesto { display: none; }
+  .window { width: 88px; }
+}
+@media (max-height: 640px) {
+  .window { width: 72px; }
+  .content { gap: 10px; }
 }
 @media (max-width: 400px) {
   .soundTxt small, .door kbd { display: none; }
@@ -280,7 +341,6 @@
   .keysHint { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .curtain, .parting .curtainL, .parting .curtainR { transition: opacity 0.4s; transform: none; }
-  .parting .curtain { opacity: 0; }
+  .root { transition: opacity 0.4s; }
   .dock::before, .vinyl svg, .eq i, .spin::after { animation: none; }
 }

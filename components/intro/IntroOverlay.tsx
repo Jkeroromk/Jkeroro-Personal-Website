@@ -8,6 +8,8 @@
  *   然后出现「音乐开关 + 进入」。点进入时（用户手势）通知音乐播放器开始播放。
  * - 同一会话里刷新或回来：不拦人，环快速聚拢、Muse 挥手，约 1.5 秒后自动进门；点任意处可跳过。
  * - 语言：默认跟随浏览器首选语言（中文显示中文，其余英文）；手动切换后记住。
+ * - 视觉：单色雪原。灰白雾气里一座冰块砌成的 JK 标志，每完成一项加载升起一层冰块、缝里的光更亮；
+ *   进门时镜头推进冰雕、雾气变白，然后整层淡出（画面在 snowWorld.ts，three 动态加载）。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -21,7 +23,7 @@ import {
   setIntroPhase,
   writeStorage,
 } from '@/lib/intro-signal'
-import { createIntroFx, type IntroFx, type RingKey } from './introFx'
+import type { IntroFx, RingKey } from './snowWorld'
 import s from './IntroOverlay.module.css'
 
 const AVATAR = {
@@ -35,8 +37,7 @@ const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v3-poster.web
 const MIN_SHOW = 1400   // 最少显示时间，免得一闪而过
 const MAX_WAIT = 4000   // 最多拦这么久，没加载完的进门后继续
 const QUICK_MS = 1500   // 同一会话再次进入的开场长度
-const EXIT_MS = 1250    // 门帘拉开 + 穿越的时长
-const C = 2 * Math.PI * 48
+const EXIT_MS = 1250    // 门帘拉开 + 铬放大淡出的时长
 
 type Lang = 'zh' | 'en'
 type Mode = 'full' | 'quick'
@@ -46,6 +47,7 @@ const STAGES: RingKey[] = ['bgm', 'photo', 'muse']
 const T = {
   zh: {
     tag: '欢迎来到我的小窝', back: '欢迎回来', skip: '点任意处跳过',
+    est: '个人站 · 2026', manifesto: ['写代码，玩车，听黑胶。', '这里是我的小窝，', '慢慢逛。'],
     stages: { bgm: ['音乐', '调好第一首歌'], photo: ['图片', '挂上照片'], muse: ['Muse', '叫醒我的 Muse'] },
     soundLabel: 'BGM', on: '音乐 开', off: '音乐 关', door: '进入小窝',
     keys: 'Enter 进入 · M 开关音乐',
@@ -54,6 +56,7 @@ const T = {
   },
   en: {
     tag: 'Welcome to my Cozy Place', back: 'Welcome back', skip: 'tap anywhere to skip',
+    est: 'Personal site · 2026', manifesto: ['Code, cars & vinyl.', 'This is my cozy place,', 'take your time.'],
     stages: { bgm: ['bgm', 'tuning the first track'], photo: ['photos', 'hanging the pictures'], muse: ['muse', 'waking up my Muse'] },
     soundLabel: 'BGM', on: 'Music on', off: 'Music off', door: 'Come in',
     keys: 'Enter to come in · M toggles music',
@@ -119,9 +122,8 @@ export default function IntroOverlay() {
   const [gone, setGone] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
-  const backRef = useRef<HTMLCanvasElement>(null)
-  const frontRef = useRef<HTMLCanvasElement>(null)
-  const winRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const pendingLocks = useRef<[RingKey, number][]>([])
   const idleRef = useRef<HTMLVideoElement>(null)
   const celebRef = useRef<HTMLVideoElement>(null)
   const doorRef = useRef<HTMLButtonElement>(null)
@@ -155,13 +157,31 @@ export default function IntroOverlay() {
     }
   }, [gone])
 
-  // ---------- 3D 层 ----------
+  // ---------- 3D 雪原（three 动态加载，加载前先记下要砌的层） ----------
+  const lockFx = useCallback((k: RingKey, offset = 0) => {
+    if (fxRef.current) fxRef.current.lock(k, offset)
+    else pendingLocks.current.push([k, offset])
+  }, [])
+
   useEffect(() => {
-    if (!mounted || !backRef.current || !frontRef.current || !winRef.current) return
-    const fx = createIntroFx(backRef.current, frontRef.current, winRef.current)
-    fxRef.current = fx
-    fx.start()
-    return () => { fx.destroy(); fxRef.current = null }
+    if (!mounted || !canvasRef.current) return
+    let fx: IntroFx | null = null
+    let dead = false
+    // 冰字用品牌字体排，等字体就绪（最多等 1.2 秒）
+    const fontReady = Promise.race([
+      document.fonts?.load?.('700 100px ' + (getComputedStyle(document.body).getPropertyValue('--font-brand') || 'sans-serif')) ?? Promise.resolve(),
+      new Promise(r => setTimeout(r, 1200)),
+    ]).catch(() => {})
+    Promise.all([import('./snowWorld'), fontReady]).then(([{ createIntroFx }]) => {
+      if (dead || !canvasRef.current) return
+      fx = createIntroFx(canvasRef.current)
+      fxRef.current = fx
+      fx.start()
+      pendingLocks.current.forEach(([k, o]) => fx!.lock(k, o))
+      pendingLocks.current = []
+      if (enteredRef.current) fx.warp()
+    }).catch(() => {})
+    return () => { dead = true; fx?.destroy(); fxRef.current = null }
   }, [mounted])
 
   const playCelebrate = useCallback(() => {
@@ -198,7 +218,7 @@ export default function IntroOverlay() {
       if (cancelled || doneRef.current[k]) return
       doneRef.current = { ...doneRef.current, [k]: true }
       setDone(doneRef.current)
-      fxRef.current?.lock(k)
+      lockFx(k)
       tryReady()
     }
 
@@ -218,7 +238,7 @@ export default function IntroOverlay() {
     timers.push(setTimeout(becomeReady, MAX_WAIT))
 
     return () => { cancelled = true; timers.forEach(clearTimeout) }
-  }, [mounted, mode, becomeReady])
+  }, [mounted, mode, becomeReady, lockFx])
 
   // 准备好后把焦点放到「进入」上，键盘直接回车
   useEffect(() => {
@@ -260,16 +280,16 @@ export default function IntroOverlay() {
     readyRef.current = true
     setReady(true)
     setIntroPhase('ready')
-    // 等 3D 层建好再让环一条接一条聚拢
+    // 冰块几乎已经砌好，只剩最上面一层落位
     const raf = requestAnimationFrame(() => {
-      fxRef.current?.lock('bgm', -350)
-      fxRef.current?.lock('photo', -120)
-      fxRef.current?.lock('muse', 80)
+      lockFx('bgm', -1600)
+      lockFx('photo', -900)
+      lockFx('muse', -350)
     })
     playCelebrate()
     const timer = setTimeout(() => quickEnter(false), QUICK_MS)
     return () => { cancelAnimationFrame(raf); clearTimeout(timer) }
-  }, [mounted, mode, playCelebrate, quickEnter])
+  }, [mounted, mode, playCelebrate, quickEnter, lockFx])
 
   // ---------- 键盘 ----------
   useEffect(() => {
@@ -327,25 +347,32 @@ export default function IntroOverlay() {
       lang={lang === 'zh' ? 'zh-CN' : 'en'}
       onPointerDown={() => { if (mode === 'quick') quickEnter(true) }}
     >
-      <div className={`${s.curtain} ${s.curtainL}`} />
-      <div className={`${s.curtain} ${s.curtainR}`} />
-      <canvas ref={backRef} className={s.fx} aria-hidden="true" />
+      <div className={s.sky} aria-hidden="true" />
+      <canvas ref={canvasRef} className={s.scene} aria-hidden="true" />
 
       <div className={s.content}>
-        <button type="button" className={`${s.lang} ${s.late}`} onClick={toggleLang} aria-label={t.langLabel}>
-          {t.lang}
-        </button>
+        <div className={`${s.brand} ${s.late}`}>
+          <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M4 4H98V22H66V42L82 26H98V34L74 58L98 82V92H84L66 74V92H14L4 82V54H22V74H48V22H4Z" fill="currentColor" /></svg>
+          <div>
+            <strong>Jkeroro</strong>
+            <small>{'// '}{t.est}</small>
+            <small>jkeroro.com</small>
+          </div>
+        </div>
 
-        <div ref={winRef} className={s.window} aria-hidden="true">
-          <svg viewBox="0 0 100 100">
-            <circle className={s.track} cx="50" cy="50" r="48" />
-            <circle
-              className={s.arc}
-              cx="50" cy="50" r="48"
-              strokeDasharray={C}
-              strokeDashoffset={C * (1 - progress)}
-            />
-          </svg>
+        <div className={`${s.side} ${s.late}`}>
+          <button type="button" className={s.lang} onClick={toggleLang} aria-label={t.langLabel}>
+            {t.lang}
+          </button>
+          <div className={s.manifesto}>
+            <span>{'////// Manifesto'}</span>
+            {t.manifesto.map(line => <span key={line}>{line}</span>)}
+          </div>
+        </div>
+
+        <div className={s.spacer} />
+
+        <div className={s.window} aria-hidden="true">
           <div className={s.glass} style={{ backgroundImage: `url(${AVATAR.poster})` }}>
             <video
               ref={idleRef}
@@ -371,21 +398,27 @@ export default function IntroOverlay() {
         </div>
 
         <div className={s.mark}>
-          <h1>Jkeroro</h1>
+          <h1 className={s.sr}>Jkeroro</h1>
           <p className={s.late}>{mounted ? (mode === 'quick' ? t.back : t.tag) : ''}</p>
         </div>
 
         <div className={`${s.log} ${s.late}`} aria-live="polite">
-          {mounted && STAGES.map(k => {
-            const [key, text] = t.stages[k]
-            return (
-              <div key={k} className={`${s.row} ${done[k] ? s.done : ''}`}>
-                <span className={s.rowKey}>{key}</span>
-                <span className={s.rowText}>{text}</span>
-                <span className={`${s.rowVal} ${done[k] ? '' : s.spin}`}>{done[k] ? 'ok' : ''}</span>
-              </div>
-            )
-          })}
+          <div className={s.bar} aria-hidden="true"><i style={{ transform: `scaleX(${progress})` }} /></div>
+          <div className={s.meta}>
+            <span className={s.chips}>
+              {mounted && STAGES.map(k => {
+                const [key, text] = t.stages[k]
+                return (
+                  <span key={k} className={`${s.chip} ${done[k] ? s.done : ''}`} title={text}>
+                    <i className={done[k] ? undefined : s.spin} aria-hidden="true" />
+                    {key}
+                    <span className={s.sr}>{done[k] ? ' ok' : ''}</span>
+                  </span>
+                )
+              })}
+            </span>
+            <span className={s.pct}>{mounted ? `${Math.round(progress * 100)}%` : ''}</span>
+          </div>
         </div>
 
         <div className={`${s.doors} ${ready && mode === 'full' ? s.show : ''}`}>
@@ -433,7 +466,6 @@ export default function IntroOverlay() {
         <div className={`${s.hint} ${s.late} ${keysHint ? s.keysHint : ''}`}>{mounted ? hint : ''}</div>
       </div>
 
-      <canvas ref={frontRef} className={s.fx} aria-hidden="true" />
     </div>
   )
 }
