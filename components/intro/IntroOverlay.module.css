@@ -1,7 +1,7 @@
-/* 开场遮罩 — 超现实主义（达利 / 马格利特）
-   布局：一屏夜空；中间的圆窗（Muse 头像）是一轮挂在棋盘格地平线上的月亮，外面一圈是进度环，
-   下面是字标、三行加载日志、进门胶囊。星空、云、地面和绕月漂浮的物体画在 introFx.ts 的 canvas 上。
-   进门时遮罩像门帘一样从中间往两边拉开，首页已经在下面渲染好了。 */
+/* 开场遮罩 — 液态铬
+   布局：一屏黑底；中间是嵌在液态金属里的 Muse 头像（铬和水滴画在 introFx.ts 的 SVG 上），
+   下面是铬质感的字标、一条铬进度条 + 三项加载状态、进门胶囊。
+   进门时铬团放大淡出，遮罩像门帘一样从中间往两边拉开，首页已经在下面渲染好了。 */
 
 @property --ang {
   syntax: "<angle>";
@@ -16,9 +16,6 @@
   --dim: #8a8a86;
   --faint: #3a3a38;
   --ok: #9fd8a4;
-  --moon: #f1e9d8;
-  --rule: rgba(241, 233, 216, 0.22);
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Songti SC", serif;
   /* 用系统等宽字体，不在构建时去 Google 拉字体（拉失败会让整个构建挂掉） */
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
@@ -35,10 +32,8 @@
   top: 0;
   bottom: 0;
   width: 50.5%;
-  /* 两扇门帘合起来是一整片夜空：上面深蓝黑，往下渐渐泛起一点暖色的雾 */
-  background:
-    radial-gradient(120% 60% at 50% 72%, rgba(78, 66, 58, 0.28), transparent 70%),
-    linear-gradient(#03040a 0%, #070912 38%, #12111a 64%, #0b0a0c 66%, #050505 100%);
+  /* 中间一点点亮，像金属反出来的环境光 */
+  background: radial-gradient(60vmax 50vmax at 50% 42%, #121214, var(--night) 70%);
   background-size: 198vw 100%;
   transition: transform 0.9s cubic-bezier(0.7, 0, 0.2, 1);
 }
@@ -60,16 +55,17 @@
 .parting .curtainL { transform: translateX(-101%); transition-delay: 0.25s; }
 .parting .curtainR { transform: translateX(101%); transition-delay: 0.25s; }
 
-/* ---------- 3D 画布 ---------- */
-.fx {
+/* 胶片颗粒，让纯黑不那么「数码」 */
+.root::after {
+  content: "";
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
-  transition: opacity 0.5s ease 0.7s;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  transition: opacity 0.4s;
 }
-.parting .fx { opacity: 0; }
+.parting::after { opacity: 0; }
 
 /* ---------- 内容 ---------- */
 .content {
@@ -79,7 +75,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 22px;
+  gap: 18px;
   padding: var(--sa-t) calc(16px + var(--sa-r)) var(--sa-b) calc(16px + var(--sa-l));
   transition: opacity 0.3s ease, transform 0.4s ease;
 }
@@ -92,53 +88,40 @@
 .lang {
   position: absolute;
   top: calc(16px + var(--sa-t));
-  right: calc(28px + var(--sa-r));
-  z-index: 2;
+  right: calc(16px + var(--sa-r));
   background: none;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  border-radius: 0;
-  padding: 2px 0;
-  font-family: var(--serif);
-  font-size: 0.82rem;
-  letter-spacing: 0.08em;
+  border: 1px solid #262626;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
   color: var(--dim);
   cursor: pointer;
 }
-.lang:hover { color: var(--ink); border-color: var(--ink); }
+.lang:hover { color: var(--ink); border-color: #444; }
 
-.window { position: relative; width: 176px; height: 176px; flex: none; }
-.window svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-.window circle { fill: none; stroke-width: 2.5; }
-.track { stroke: rgba(241, 233, 216, 0.08); }
-.arc { stroke: var(--moon); stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
+/* 铬团：SVG 的 viewBox 是 400 × 430，头像圆心在 (200, 180)、半径 72 */
+.window {
+  position: relative;
+  width: 320px;
+  aspect-ratio: 400 / 430;
+  flex: none;
+  margin-bottom: -6px;
+  transition: transform 0.9s cubic-bezier(0.6, 0, 0.2, 1), filter 0.9s ease;
+}
+.chrome { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .glass {
   position: absolute;
-  inset: 12px;
+  left: 32%;
+  top: 25.1%;
+  width: 36%;
+  aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
   background: #fafafa center 12% / cover no-repeat;
-  /* 月光：一圈暖白的光晕 */
-  box-shadow:
-    0 0 0 1px rgba(241, 233, 216, 0.25),
-    0 0 40px rgba(241, 233, 216, 0.22),
-    0 0 120px rgba(241, 233, 216, 0.1);
-  animation: moonFloat 7s ease-in-out infinite;
+  /* 嵌在金属里的那一圈暗边 */
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(0, 0, 0, 0.35);
 }
-/* 月面上一层淡淡的阴影，让头像像被月光从左上照亮的球 */
-.glass::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 28%, transparent 52%, rgba(20, 18, 30, 0.28) 100%);
-  pointer-events: none;
-  z-index: 1;
-}
-@keyframes moonFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
+.parting .window { transform: scale(1.5); filter: blur(4px); }
 .glass video {
   position: absolute;
   inset: 0;
@@ -152,111 +135,64 @@
 .glass video.on { opacity: 1; }
 
 .mark { text-align: center; }
-.mark h1 { margin: 0; font-family: var(--font-brand), system-ui, sans-serif; font-weight: 700; font-size: clamp(2.4rem, 8vw, 3rem); letter-spacing: -0.03em; line-height: 1; }
-.mark p { margin: 10px 0 0; color: var(--dim); font-family: var(--serif); font-style: italic; font-size: 1.02rem; letter-spacing: 0.01em; min-height: 1.4em; }
-/* 字标微微「融化」：很慢的位移噪声，像热浪里的字 */
-.word { filter: url(#jk-melt); text-shadow: 0 0 24px rgba(241, 233, 216, 0.12); }
-.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-
-/* ---------- 杂志排版：刊头 / 引题 / 图注 / 目录 / 页脚 ---------- */
-.masthead, .footer {
-  position: absolute;
-  left: calc(28px + var(--sa-l));
-  right: calc(28px + var(--sa-r));
-  display: flex;
-  align-items: baseline;
-  gap: 24px;
-  font-family: var(--serif);
-  color: var(--dim);
-  pointer-events: none;
-  z-index: 1;
-}
-.masthead {
-  top: calc(18px + var(--sa-t));
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--rule);
-  /* 给右上角的语言按钮留位置 */
-  padding-right: 56px;
-}
-.mastTitle { font-size: 1rem; font-style: italic; color: var(--ink); letter-spacing: 0.01em; }
-.mastIssue {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-.footer {
-  bottom: calc(14px + var(--sa-b));
-  justify-content: space-between;
-  padding-top: 9px;
-  border-top: 1px solid var(--rule);
-  font-size: 0.78rem;
-}
-.ceci { font-style: italic; color: #6d6a64; letter-spacing: 0.02em; }
-.folio { font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase; color: #6d6a64; }
-.parting .masthead, .parting .footer { opacity: 0; transition: opacity 0.3s ease; }
-
-/* 字标上面的引题：小号大写字母，两边一小段细线 */
-.mark .kicker {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin: 0 0 12px;
-  min-height: 0;
-  font-family: var(--mono);
-  font-style: normal;
-  font-size: 0.64rem;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-.mark .kicker::before, .mark .kicker::after { content: ""; width: 28px; height: 1px; background: var(--rule); }
-
-/* 头像旁边的图注，像杂志配图的说明 */
-.fig {
-  position: absolute;
-  left: calc(100% + 34px);
-  top: 50%;
-  width: 170px;
+.mark h1 {
+  position: relative;
   margin: 0;
-  padding-left: 12px;
-  border-left: 1px solid var(--rule);
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 0.78rem;
-  line-height: 1.4;
-  color: var(--dim);
-  transform: translateY(-50%);
+  font-family: var(--font-brand), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: clamp(2.4rem, 8vw, 3rem);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  /* 铬质感字标：上亮下暗中间一道地平线反光 */
+  background: linear-gradient(180deg, #ffffff 8%, #b9babf 44%, #4a4a50 50%, #e9e9ec 56%, #8a8a90 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
+/* 扫过字标的一道光 */
+.mark h1::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.95) 50%, transparent 60%) -200% 0 / 200% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sheen 4.5s ease-in-out 1s infinite;
+}
+@keyframes sheen { 0%, 60% { background-position: 200% 0; } 100% { background-position: -100% 0; } }
+.mark p { margin: 8px 0 0; color: var(--dim); font-size: 0.95rem; min-height: 1.4em; }
 .quick .mark p { color: var(--ink); }
 
 .log {
   font-family: var(--mono);
-  font-size: 0.74rem;
-  color: var(--dim);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
   display: grid;
-  gap: 6px;
-  width: min(360px, 100%);
+  gap: 8px;
+  width: min(260px, 100%);
 }
-.logHead {
-  padding-bottom: 6px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid var(--rule);
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 0.82rem;
-  color: var(--ink);
+/* 铬进度条 */
+.bar { height: 4px; border-radius: 4px; background: #161616; overflow: hidden; }
+.bar i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6b6b70, #f4f4f2 30%, #8a8a8f 55%, #e6e6e8 80%, #9a9aa0);
+  transition: transform 0.6s cubic-bezier(0.3, 0, 0.2, 1);
 }
-.row { display: grid; grid-template-columns: 1.8em 4.5em 1fr auto; gap: 10px; align-items: baseline; }
-.rowNum { font-family: var(--serif); font-size: 0.82rem; color: var(--dim); }
-.done .rowNum { color: var(--ink); }
-.rowKey { color: var(--faint); text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.66rem; }
-.rowText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.rowVal { color: var(--faint); }
-.done .rowVal { color: var(--ok); }
-.done .rowText { color: #b9b9b5; }
+.meta { display: flex; justify-content: space-between; align-items: baseline; }
+.chips { display: flex; gap: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; transition: color 0.3s; }
+.chip i { width: 5px; height: 5px; border-radius: 50%; background: #2a2a2a; flex: none; }
+.chip.done { color: #b9b9b5; }
+.chip.done i { background: var(--ok); box-shadow: 0 0 6px rgba(159, 216, 164, 0.6); }
+.chip i.spin { background: none; width: auto; height: auto; border-radius: 0; color: var(--dim); font-style: normal; line-height: 1; }
+.pct { color: var(--dim); font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .spin::after { content: "⠋"; animation: spin 0.8s steps(1) infinite; }
 @keyframes spin {
   0% { content: "⠋"; } 12% { content: "⠙"; } 25% { content: "⠹"; } 37% { content: "⠸"; }
@@ -384,28 +320,21 @@
 .hint { min-height: 1.2em; font-size: 0.8rem; color: var(--dim); text-align: center; margin-top: -10px; }
 .quick .hint { margin-top: 0; font-family: var(--mono); font-size: 0.7rem; color: var(--faint); }
 
-/* 同一会话再次进入：不要日志和按钮，漂浮物快速升起、Muse 挥手，然后直接进门 */
-.quick .log, .quick .doors, .quick .lang, .quick .footer, .quick .fig { display: none; }
+/* 同一会话再次进入：不要日志和按钮，环快速聚拢、Muse 挥手，然后直接进门 */
+.quick .log, .quick .doors, .quick .lang { display: none; }
 
 @media (max-width: 480px) {
-  .window { width: 150px; height: 150px; }
+  .window { width: 270px; }
+}
+@media (max-height: 760px) {
+  .window { width: 250px; }
+}
+@media (max-height: 640px) {
+  .window { width: 200px; }
+  .content { gap: 12px; }
 }
 @media (max-width: 400px) {
   .soundTxt small, .door kbd { display: none; }
-}
-/* 图注只在头像旁边有空的时候出现 */
-@media (max-width: 760px) {
-  .fig { display: none; }
-}
-@media (max-width: 480px) {
-  .masthead, .footer { left: calc(16px + var(--sa-l)); right: calc(16px + var(--sa-r)); }
-  .lang { right: calc(16px + var(--sa-r)); }
-  .mastIssue { display: none; }
-  .ceci { display: none; }
-  .footer { justify-content: center; }
-}
-@media (max-height: 620px) {
-  .footer { display: none; }
 }
 @media (hover: none) {
   .door kbd { display: none; }
@@ -414,6 +343,6 @@
 @media (prefers-reduced-motion: reduce) {
   .curtain, .parting .curtainL, .parting .curtainR { transition: opacity 0.4s; transform: none; }
   .parting .curtain { opacity: 0; }
-  .dock::before, .vinyl svg, .eq i, .spin::after, .glass { animation: none; }
-  .word { filter: none; }
+  .dock::before, .vinyl svg, .eq i, .spin::after, .mark h1::after { animation: none; }
+  .parting .window { transform: none; filter: none; }
 }

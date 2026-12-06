@@ -8,8 +8,7 @@
  *   然后出现「音乐开关 + 进入」。点进入时（用户手势）通知音乐播放器开始播放。
  * - 同一会话里刷新或回来：不拦人，环快速聚拢、Muse 挥手，约 1.5 秒后自动进门；点任意处可跳过。
  * - 语言：默认跟随浏览器首选语言（中文显示中文，其余英文）；手动切换后记住。
- * - 视觉：超现实主义（达利 / 马格利特）。Muse 头像是挂在棋盘格地平线上的月亮，
- *   三项加载是三件绕月漂浮、没加载好时会融化的物体，画面在 introFx.ts。
+ * - 视觉：液态铬。头像嵌在一团会流动、会滴落的液态金属里，加载进度就是滴进底下铬池的量（画面在 introFx.ts）。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -37,8 +36,7 @@ const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v3-poster.web
 const MIN_SHOW = 1400   // 最少显示时间，免得一闪而过
 const MAX_WAIT = 4000   // 最多拦这么久，没加载完的进门后继续
 const QUICK_MS = 1500   // 同一会话再次进入的开场长度
-const EXIT_MS = 1250    // 门帘拉开 + 穿越的时长
-const C = 2 * Math.PI * 48
+const EXIT_MS = 1250    // 门帘拉开 + 铬放大淡出的时长
 
 type Lang = 'zh' | 'en'
 type Mode = 'full' | 'quick'
@@ -53,9 +51,6 @@ const T = {
     keys: 'Enter 进入 · M 开关音乐',
     slowHint: '音乐还在路上，进来后会自己接上',
     lang: 'EN', langLabel: 'Switch to English',
-    masthead: 'Jkeroro 月刊', kicker: '超现实特辑', contents: '目录',
-    fig: '图 1 — 我的 Muse，权当月亮', folio: '第 01 页',
-    issue: (d: Date) => `第 ${d.getMonth() + 1} 期 · ${d.getFullYear()} 年 ${d.getMonth() + 1} 月`,
   },
   en: {
     tag: 'Welcome to my Cozy Place', back: 'Welcome back', skip: 'tap anywhere to skip',
@@ -64,9 +59,6 @@ const T = {
     keys: 'Enter to come in · M toggles music',
     slowHint: 'Music is still on its way. It will start once it arrives.',
     lang: '中', langLabel: '切换到中文',
-    masthead: 'The Jkeroro Monthly', kicker: 'The Surreal Issue', contents: 'Contents',
-    fig: 'Fig. 1 — My Muse, standing in for the moon', folio: 'p. 01',
-    issue: (d: Date) => `Nº ${String(d.getMonth() + 1).padStart(2, '0')} · ${d.toLocaleString('en-US', { month: 'long', year: 'numeric' })}`,
   },
 } as const
 
@@ -127,9 +119,7 @@ export default function IntroOverlay() {
   const [gone, setGone] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
-  const backRef = useRef<HTMLCanvasElement>(null)
-  const frontRef = useRef<HTMLCanvasElement>(null)
-  const winRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
   const idleRef = useRef<HTMLVideoElement>(null)
   const celebRef = useRef<HTMLVideoElement>(null)
   const doorRef = useRef<HTMLButtonElement>(null)
@@ -163,10 +153,10 @@ export default function IntroOverlay() {
     }
   }, [gone])
 
-  // ---------- 3D 层 ----------
+  // ---------- 液态铬层 ----------
   useEffect(() => {
-    if (!mounted || !backRef.current || !frontRef.current || !winRef.current) return
-    const fx = createIntroFx(backRef.current, frontRef.current, winRef.current)
+    if (!mounted || !svgRef.current) return
+    const fx = createIntroFx(svgRef.current)
     fxRef.current = fx
     fx.start()
     return () => { fx.destroy(); fxRef.current = null }
@@ -337,30 +327,14 @@ export default function IntroOverlay() {
     >
       <div className={`${s.curtain} ${s.curtainL}`} />
       <div className={`${s.curtain} ${s.curtainR}`} />
-      <canvas ref={backRef} className={s.fx} aria-hidden="true" />
-
-      {/* 杂志刊头：刊名 + 期号，下面一条细线 */}
-      <header className={`${s.masthead} ${s.late}`} aria-hidden="true">
-        <span className={s.mastTitle}>{t.masthead}</span>
-        <span className={s.mastIssue}>{mounted ? t.issue(new Date()) : ''}</span>
-      </header>
 
       <div className={s.content}>
         <button type="button" className={`${s.lang} ${s.late}`} onClick={toggleLang} aria-label={t.langLabel}>
           {t.lang}
         </button>
 
-        <div ref={winRef} className={s.window} aria-hidden="true">
-          <svg viewBox="0 0 100 100">
-            <circle className={s.track} cx="50" cy="50" r="48" />
-            <circle
-              className={s.arc}
-              cx="50" cy="50" r="48"
-              strokeDasharray={C}
-              strokeDashoffset={C * (1 - progress)}
-            />
-          </svg>
-          <p className={`${s.fig} ${s.late}`}>{t.fig}</p>
+        <div className={s.window} aria-hidden="true">
+          <svg ref={svgRef} className={s.chrome} viewBox="0 0 400 430" />
           <div className={s.glass} style={{ backgroundImage: `url(${AVATAR.poster})` }}>
             <video
               ref={idleRef}
@@ -386,24 +360,27 @@ export default function IntroOverlay() {
         </div>
 
         <div className={s.mark}>
-          <p className={`${s.kicker} ${s.late}`} aria-hidden="true">{t.kicker}</p>
-          <h1 className={s.word}>Jkeroro</h1>
+          <h1 data-text="Jkeroro">Jkeroro</h1>
           <p className={s.late}>{mounted ? (mode === 'quick' ? t.back : t.tag) : ''}</p>
         </div>
 
         <div className={`${s.log} ${s.late}`} aria-live="polite">
-          <div className={s.logHead} aria-hidden="true">{t.contents}</div>
-          {mounted && STAGES.map((k, i) => {
-            const [key, text] = t.stages[k]
-            return (
-              <div key={k} className={`${s.row} ${done[k] ? s.done : ''}`}>
-                <span className={s.rowNum} aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-                <span className={s.rowKey}>{key}</span>
-                <span className={s.rowText}>{text}</span>
-                <span className={`${s.rowVal} ${done[k] ? '' : s.spin}`}>{done[k] ? 'ok' : ''}</span>
-              </div>
-            )
-          })}
+          <div className={s.bar} aria-hidden="true"><i style={{ transform: `scaleX(${progress})` }} /></div>
+          <div className={s.meta}>
+            <span className={s.chips}>
+              {mounted && STAGES.map(k => {
+                const [key, text] = t.stages[k]
+                return (
+                  <span key={k} className={`${s.chip} ${done[k] ? s.done : ''}`} title={text}>
+                    <i className={done[k] ? undefined : s.spin} aria-hidden="true" />
+                    {key}
+                    <span className={s.sr}>{done[k] ? ' ok' : ''}</span>
+                  </span>
+                )
+              })}
+            </span>
+            <span className={s.pct}>{mounted ? `${Math.round(progress * 100)}%` : ''}</span>
+          </div>
         </div>
 
         <div className={`${s.doors} ${ready && mode === 'full' ? s.show : ''}`}>
@@ -451,22 +428,6 @@ export default function IntroOverlay() {
         <div className={`${s.hint} ${s.late} ${keysHint ? s.keysHint : ''}`}>{mounted ? hint : ''}</div>
       </div>
 
-      <canvas ref={frontRef} className={s.fx} aria-hidden="true" />
-
-      {/* 字标的「融化」滤镜 + 致敬马格利特的一行小字 */}
-      <svg className={s.defs} aria-hidden="true" focusable="false">
-        <filter id="jk-melt" x="-10%" y="-20%" width="120%" height="160%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.012 0.06" numOctaves="2" seed="7" result="n">
-            <animate attributeName="baseFrequency" dur="9s" values="0.012 0.06;0.016 0.085;0.012 0.06" repeatCount="indefinite" />
-          </feTurbulence>
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" />
-        </filter>
-      </svg>
-      {/* 页脚：一条细线，左边是致敬马格利特的小字，右边是页码 */}
-      <footer className={`${s.footer} ${s.late}`} aria-hidden="true">
-        <span className={s.ceci}>Ceci n&apos;est pas un chargement.</span>
-        <span className={s.folio}>jkeroro.com — {t.folio}</span>
-      </footer>
     </div>
   )
 }
