@@ -167,7 +167,12 @@ export default function IntroOverlay() {
     if (!mounted || !canvasRef.current) return
     let fx: IntroFx | null = null
     let dead = false
-    import('./snowWorld').then(({ createIntroFx }) => {
+    // 冰字用品牌字体排，等字体就绪（最多等 1.2 秒）
+    const fontReady = Promise.race([
+      document.fonts?.load?.('700 100px ' + (getComputedStyle(document.body).getPropertyValue('--font-brand') || 'sans-serif')) ?? Promise.resolve(),
+      new Promise(r => setTimeout(r, 1200)),
+    ]).catch(() => {})
+    Promise.all([import('./snowWorld'), fontReady]).then(([{ createIntroFx }]) => {
       if (dead || !canvasRef.current) return
       fx = createIntroFx(canvasRef.current)
       fxRef.current = fx

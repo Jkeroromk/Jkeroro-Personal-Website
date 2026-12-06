@@ -20,10 +20,9 @@ export interface IntroFx {
   destroy(): void
 }
 
-// 品牌 JK 标志（public/jk-logo.svg，100×100）
-const JK_PATH = 'M4 4H98V22H66V42L82 26H98V34L74 58L98 82V92H84L66 74V92H14L4 82V54H22V74H48V22H4Z'
-const CELL = 7.5          // 砌块边长（标志坐标）
-const SCALE = 0.055       // 标志坐标 → 世界坐标
+const WORD = 'Jkeroro'
+const ROWS = 17           // 整个字高多少块冰
+const BLOCK = 0.24        // 一块冰的边长（世界坐标）
 const FOG = new THREE.Color('#aeb3bb')
 const STAGE_ORDER: RingKey[] = ['bgm', 'photo', 'muse']
 
@@ -58,22 +57,35 @@ function groundH(x: number, z: number) {
   return h - 0.05
 }
 
-/** 把 JK 路径切成砌块格子 */
+/** 用品牌字体（Outfit Bold）把 Jkeroro 写在画布上，再切成砌块格子：每格被字盖住一半以上就放一块冰 */
 function buildCells() {
   const cells: { x: number; y: number }[] = []
-  if (typeof Path2D === 'undefined') return cells
-  const path = new Path2D(JK_PATH)
-  const ctx = document.createElement('canvas').getContext('2d')
-  if (!ctx) return cells
-  for (let y = CELL / 2; y < 100; y += CELL) {
-    for (let x = CELL / 2; x < 102; x += CELL) {
-      // 格子中心和四角中至少 3 个点在形状里才算
-      const pts = [[0, 0], [-.3, -.3], [.3, -.3], [-.3, .3], [.3, .3]]
-      const inside = pts.filter(([dx, dy]) => ctx.isPointInPath(path, x + dx * CELL, y + dy * CELL)).length
-      if (inside >= 3) cells.push({ x, y })
+  const SS = 12 // 每格超采样
+  const fam = getComputedStyle(document.body).getPropertyValue('--font-brand').trim() || 'system-ui, sans-serif'
+  const c = document.createElement('canvas')
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return { cells, cols: 0 }
+  const fontPx = ROWS * SS * 1.18
+  ctx.font = `700 ${fontPx}px ${fam}`
+  const m = ctx.measureText(WORD)
+  const asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent
+  const cols = Math.ceil((m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / SS) + 1
+  const rows = Math.ceil((asc + desc) / SS) + 1
+  c.width = cols * SS
+  c.height = rows * SS
+  ctx.font = `700 ${fontPx}px ${fam}`
+  ctx.fillStyle = '#fff'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillText(WORD, m.actualBoundingBoxLeft + SS * 0.5, asc + SS * 0.5)
+  const data = ctx.getImageData(0, 0, c.width, c.height).data
+  for (let gy = 0; gy < rows; gy++) {
+    for (let gx = 0; gx < cols; gx++) {
+      let sum = 0
+      for (let y = 0; y < SS; y += 2) for (let x = 0; x < SS; x += 2) sum += data[((gy * SS + y) * c.width + gx * SS + x) * 4 + 3]
+      if (sum / ((SS / 2) * (SS / 2) * 255) > 0.5) cells.push({ x: gx + 0.5, y: gy + 0.5 })
     }
   }
-  return cells
+  return { cells, cols }
 }
 
 export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
@@ -97,7 +109,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   scene.fog = new THREE.FogExp2(FOG.clone(), 0.016)
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 400)
-  const target = new THREE.Vector3(0, 1.6, 0)
+  const target = new THREE.Vector3(0, ROWS * BLOCK * 0.48, 0)
 
   // ---------- 灯光：冷白天光 + 冰块里的暖白光 ----------
   scene.add(new THREE.HemisphereLight('#e8edf4', '#5d636d', 0.9))
@@ -105,7 +117,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   sun.position.set(-7, 12, 8)
   sun.castShadow = true
   sun.shadow.mapSize.set(1024, 1024)
-  Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 8, bottom: -3, near: 1, far: 40 })
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 9, bottom: -4, near: 1, far: 45 })
   sun.shadow.bias = -0.0008
   sun.shadow.radius = 6
   scene.add(sun)
@@ -121,26 +133,28 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   groundGeo.computeVertexNormals()
   // 陡坡露出灰色的岩石，平地是雪
   const gn = groundGeo.attributes.normal as THREE.BufferAttribute
-  const cols = new Float32Array(gp.count * 3)
+  const gcols = new Float32Array(gp.count * 3)
   const snowC = new THREE.Color('#e4e8ed'), rockC = new THREE.Color('#6e747d'), tmp = new THREE.Color()
   for (let i = 0; i < gp.count; i++) {
     const steep = clamp01((0.86 - gn.getY(i)) / 0.22)
     const n = fbm(gp.getX(i) * 0.4, gp.getZ(i) * 0.4, 3)
     tmp.copy(snowC).lerp(rockC, clamp01(steep * (0.6 + n * 0.8)))
-    cols.set([tmp.r, tmp.g, tmp.b], i * 3)
+    gcols.set([tmp.r, tmp.g, tmp.b], i * 3)
   }
-  groundGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3))
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(gcols, 3))
   const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }))
   ground.receiveShadow = true
   scene.add(ground)
 
   // ---------- JK 冰雕 ----------
   const m4 = new THREE.Matrix4()
-  const cells = buildCells()
-  const W = 102 * SCALE
-  const blockSize = CELL * SCALE
+  const { cells, cols } = buildCells()
+  const blockSize = BLOCK
+  const SCALE = BLOCK
+  const W = cols * BLOCK
+  const midX = cols / 2
   const depthLayers = 2
-  const blockGeo = new RoundedBoxGeometry(blockSize * 0.9, blockSize * 0.86, blockSize * 0.92, 4, blockSize * 0.2)
+  const blockGeo = new RoundedBoxGeometry(blockSize * 0.95, blockSize * 0.93, blockSize * 0.95, 3, blockSize * 0.16)
   const blockMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.42, metalness: 0.05 })
   // 冰块微微自发光，加载越多越亮
   blockMat.emissive = new THREE.Color('#ffffff')
@@ -160,12 +174,13 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   const baseY = rowsMax
   cells.forEach(c => {
     for (let l = 0; l < depthLayers; l++) {
-      const hx = (c.x - 51) * SCALE
+      const hx = (c.x - midX) * SCALE
       const hy = (baseY - c.y) * SCALE + blockSize * 0.43
       const hz = (l - (depthLayers - 1) / 2) * blockSize * 0.96
       // 从下往上分三层：底部先到
-      const frac = 1 - c.y / rowsMax
-      const stage = frac < 0.36 ? 0 : frac < 0.68 ? 1 : 2
+      // 从左往右三段：Jk / er / oro，像一个字一个字砌出来
+      const frac = c.x / cols
+      const stage = frac < 0.3 ? 0 : frac < 0.58 ? 1 : 2
       const r = hash(c.x + l * 17, c.y)
       list.push({
         home: new THREE.Vector3(hx, hy, hz),
@@ -174,7 +189,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
         rot0: new THREE.Euler(r * 2.4, r * 3.1, r * 1.7),
         s: 0.93 + r * 0.12,
         stage,
-        delay: frac * 0.35 + r * 0.25,
+        delay: (frac * 3 % 1) * 0.5 + (1 - c.y / rowsMax) * 0.25 + r * 0.15,
       })
       blocks.setColorAt(list.length - 1, new THREE.Color().copy(iceA).lerp(iceB, hash(c.y * 3 + l, c.x * 7)))
     }
@@ -185,7 +200,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   const core = new THREE.InstancedMesh(new THREE.PlaneGeometry(blockSize * 0.96, blockSize * 0.96), coreMat, Math.max(cells.length, 1))
   const coreOn: number[] = new Array(cells.length).fill(0)
   cells.forEach((c, i) => {
-    m4.makeTranslation((c.x - 51) * SCALE, (baseY - c.y) * SCALE + blockSize * 0.43, 0)
+    m4.makeTranslation((c.x - midX) * SCALE, (baseY - c.y) * SCALE + blockSize * 0.43, 0)
     core.setMatrixAt(i, m4)
   })
   scene.add(core)
@@ -249,11 +264,22 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   const scl = new THREE.Vector3()
   const RISE = 1.15
 
+  let camDist = 24
+  let fogBase = 0.016
   function resize() {
     const w = canvas.clientWidth || window.innerWidth
     const h = canvas.clientHeight || window.innerHeight
     renderer.setSize(w, h, false)
     camera.aspect = w / h
+    // 让整个字占屏宽的一定比例：宽屏 60%，竖屏 90%（竖屏拉远 + 加大视角）
+    const narrow = camera.aspect < 0.8
+    const d = narrow ? 34 : 24
+    const fill = narrow ? 0.9 : 0.68
+    const tanHalf = Math.max(Math.tan(THREE.MathUtils.degToRad(16)), (W * 1.04) / (fill * 2 * d * camera.aspect))
+    camera.fov = THREE.MathUtils.radToDeg(Math.atan(tanHalf)) * 2
+    camDist = d
+    fogBase = narrow ? 0.0085 : 0.016
+    ;(scene.fog as THREE.FogExp2).density = fogBase
     camera.updateProjectionMatrix()
   }
 
@@ -286,7 +312,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
       const k = st === null ? 0 : clamp01((time - st - b.delay - RISE * 0.6) / 0.4)
       if (k === coreOn[ci]) return
       coreOn[ci] = k
-      m4.makeScale(k || 0.0001, k || 0.0001, 1).setPosition((c.x - 51) * SCALE, (baseY - c.y) * SCALE + blockSize * 0.43, 0)
+      m4.makeScale(k || 0.0001, k || 0.0001, 1).setPosition((c.x - midX) * SCALE, (baseY - c.y) * SCALE + blockSize * 0.43, 0)
       core.setMatrixAt(ci, m4)
       core.instanceMatrix.needsUpdate = true
     })
@@ -312,7 +338,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
     pointer.x += (pointer.tx - pointer.x) * 0.04
     pointer.y += (pointer.ty - pointer.y) * 0.04
     const narrow = camera.aspect < 0.8
-    let dist = narrow ? 30 / Math.max(camera.aspect, 0.45) * 0.5 + 4 : 21
+    let dist = camDist
     const orbit = Math.sin(time * 0.12) * 0.16 + pointer.x * 0.12
     let lift = 0.7 + pointer.y * 0.4
     if (warpAt !== null) {
@@ -320,7 +346,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
       const ew = w * w * (3 - 2 * w)
       dist *= 1 - ew * 0.82
       lift *= 1 - ew
-      ;(scene.fog as THREE.FogExp2).density = 0.016 + ew * 0.12
+      ;(scene.fog as THREE.FogExp2).density = fogBase + ew * 0.12
       ;(scene.background as THREE.Color).copy(FOG).lerp(new THREE.Color('#f4f5f7'), ew)
       ;(scene.fog as THREE.FogExp2).color.copy(scene.background as THREE.Color)
     }
@@ -330,7 +356,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
     lift += (1 - ei) * 3.5
     dist += (1 - ei) * 4
     camera.position.set(Math.sin(orbit) * dist, target.y + lift, Math.cos(orbit) * dist)
-    camera.lookAt(target.x, target.y - (narrow ? 1.1 : 0), target.z)
+    camera.lookAt(target.x, target.y - (narrow ? 3.6 : 0), target.z)
 
     renderer.render(scene, camera)
   }
