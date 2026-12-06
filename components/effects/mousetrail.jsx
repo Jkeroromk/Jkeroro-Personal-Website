@@ -96,6 +96,7 @@ const MouseTrail = () => {
       }
       points.push({ x, y, t: now, p: pressure, id: strokeId });
       if (points.length > MAX_POINTS) points = points.slice(-MAX_POINTS);
+      if (!rafId) rafId = requestAnimationFrame(draw);
     };
 
     // 鼠标离开窗口：藏起笔尖，下次进来重新起笔
@@ -134,7 +135,8 @@ const MouseTrail = () => {
         }
 
       }
-      rafId = requestAnimationFrame(draw);
+      // 墨迹淡完、画布也清干净了就停下，鼠标再动才重新开始（不再一直空转）
+      rafId = points.length || needsClear ? requestAnimationFrame(draw) : 0;
     };
 
     resize();

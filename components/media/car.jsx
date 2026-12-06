@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState, memo } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence } from "framer-motion";
+import { onIntroPhase } from "@/lib/intro-signal";
 
 // Showroom（three.js + 3D 模型）只在点开时才加载；首页卡片放的是同一台 Lexus 在 UE5 里渲染的 60 秒雨夜短片（v2）
 const loadShowroom = () => import("./Showroom");
@@ -93,7 +94,14 @@ const Car = memo(function Car() {
   const [showroomOpen, setShowroomOpen] = useState(false);
   const [intro, setIntro] = useState(null);
   const [inView, setInView] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
   const loadedRef = useRef(false);
+
+  // 开场遮罩还在时不下载（首页在遮罩下面已经排好版，这张卡可能"在视口里"），
+  // 免得几 MB 的视频和开场雪原抢带宽、抢显卡
+  useEffect(() => onIntroPhase((phase) => {
+    if (phase === "done") setIntroDone(true);
+  }), []);
 
   // 卡片进入（或接近）视口才开始加载；离开视口就暂停，省电省 CPU
   useEffect(() => {
@@ -107,7 +115,7 @@ const Car = memo(function Car() {
   // 第一次进入视口时挑一个源并开始加载；系统设置了"减少动态效果"时只显示封面图，不下载视频
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !inView || loadedRef.current || prefersReducedMotion()) return;
+    if (!video || !inView || !introDone || loadedRef.current || prefersReducedMotion()) return;
     return afterPageLoad(() => {
       if (loadedRef.current) return;
       loadedRef.current = true;
@@ -115,7 +123,7 @@ const Car = memo(function Car() {
       video.preload = "auto";
       video.load();
     });
-  }, [inView]);
+  }, [inView, introDone]);
 
   // 播放 / 暂停：Showroom 打开、不在视口、减少动态效果时都暂停
   useEffect(() => {

@@ -91,12 +91,14 @@ function buildCells() {
 export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   let renderer: THREE.WebGLRenderer
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
+    // 高分屏像素够密，不用再开 MSAA（抗锯齿在弱显卡上很贵）
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 1.5, alpha: false, powerPreference: 'high-performance' })
   } catch {
     return { start() {}, lock() {}, warp() {}, destroy() {} }
   }
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  let dpr = Math.min(window.devicePixelRatio || 1, 1.75)
+  // 1.75 倍时像素是 1 倍的三倍多；1.5 倍肉眼看不出差别
+  let dpr = Math.min(window.devicePixelRatio || 1, 1.5)
   renderer.setPixelRatio(dpr)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -126,7 +128,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   scene.add(inner)
 
   // ---------- 雪地 + 远山 ----------
-  const groundGeo = new THREE.PlaneGeometry(220, 220, 180, 180)
+  const groundGeo = new THREE.PlaneGeometry(220, 220, 128, 128)
   groundGeo.rotateX(-Math.PI / 2)
   const gp = groundGeo.attributes.position as THREE.BufferAttribute
   for (let i = 0; i < gp.count; i++) gp.setY(i, groundH(gp.getX(i), gp.getZ(i)))
@@ -361,14 +363,52 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
     renderer.render(scene, camera)
   }
 
-  // 慢就降分辨率
-  let slow = 0
+  // 弱显卡自动降画质：攒够一段时间看平均帧时间，低于约 36fps 就降一档，最多降四档
+  //   1. 分辨率降到 1 倍
+  //   2. 关掉阴影（最吃显卡的一项）
+  //   3. 分辨率再降到 0.75 倍（雪地和雾本来就是软的，看不太出来）
+  //   4. 实在带不动：0.5 倍，总比卡成幻灯片好
+  let tier = 0
   let last = 0
+  let acc = 0
+  let n = 0
+  let skip = 6 // 头几帧有着色器编译、纹理上传，不算
+  function degrade() {
+    tier++
+    if (tier === 1 && dpr > 1) {
+      dpr = 1
+    } else if (tier <= 2 && renderer.shadowMap.enabled) {
+      tier = 2
+      renderer.shadowMap.enabled = false
+      sun.castShadow = false
+      scene.traverse(o => {
+        const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
+        if (Array.isArray(mat)) mat.forEach(x => { x.needsUpdate = true })
+        else if (mat) mat.needsUpdate = true
+      })
+      return
+    } else {
+      tier = Math.max(tier, 3)
+      dpr = Math.min(dpr, tier === 3 ? 0.75 : 0.5)
+    }
+    renderer.setPixelRatio(dpr)
+    resize()
+  }
   function loop() {
     raf = requestAnimationFrame(loop)
     const t = performance.now()
-    if (last && t - last > 40) {
-      if (++slow > 30 && dpr > 1) { dpr = 1; renderer.setPixelRatio(1); resize(); slow = 0 }
+    if (last && !document.hidden && tier < 4) {
+      const dt = t - last
+      if (skip > 0) skip--
+      else if (dt < 2000) {
+        // 每 40 帧或累计 1.5 秒判断一次（很慢的机器上 40 帧要等太久）
+        acc += dt
+        if (++n === 40 || acc > 1500) {
+          if (acc / n > 28) degrade()
+          acc = 0
+          n = 0
+        }
+      }
     }
     last = t
     frame(now())
