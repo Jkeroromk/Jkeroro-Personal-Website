@@ -138,7 +138,6 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   const m4 = new THREE.Matrix4()
   const cells = buildCells()
   const W = 102 * SCALE
-  const H = 100 * SCALE
   const blockSize = CELL * SCALE
   const depthLayers = 2
   const blockGeo = new RoundedBoxGeometry(blockSize * 0.9, blockSize * 0.86, blockSize * 0.92, 4, blockSize * 0.2)
@@ -314,7 +313,7 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
     pointer.y += (pointer.ty - pointer.y) * 0.04
     const narrow = camera.aspect < 0.8
     let dist = narrow ? 30 / Math.max(camera.aspect, 0.45) * 0.5 + 4 : 21
-    let orbit = Math.sin(time * 0.12) * 0.16 + pointer.x * 0.12
+    const orbit = Math.sin(time * 0.12) * 0.16 + pointer.x * 0.12
     let lift = 0.7 + pointer.y * 0.4
     if (warpAt !== null) {
       const w = clamp01((time - warpAt) / 1.1)

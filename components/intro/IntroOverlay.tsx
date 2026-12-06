@@ -350,7 +350,7 @@ export default function IntroOverlay() {
           <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M4 4H98V22H66V42L82 26H98V34L74 58L98 82V92H84L66 74V92H14L4 82V54H22V74H48V22H4Z" fill="currentColor" /></svg>
           <div>
             <strong>Jkeroro</strong>
-            <small>// {t.est}</small>
+            <small>{'// '}{t.est}</small>
             <small>jkeroro.com</small>
           </div>
         </div>
@@ -360,7 +360,7 @@ export default function IntroOverlay() {
             {t.lang}
           </button>
           <div className={s.manifesto}>
-            <span>////// Manifesto</span>
+            <span>{'////// Manifesto'}</span>
             {t.manifesto.map(line => <span key={line}>{line}</span>)}
           </div>
         </div>
