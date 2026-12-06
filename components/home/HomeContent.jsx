@@ -8,7 +8,7 @@ import HomeSection from './HomeSection'
 // 首屏组件直接导入
 import Stack from "@/components/media/stack"
 import MusicPlayer from "@/components/media/musicPlayer"
-import CvCard from "@/components/interactive/CvCard"
+import StudioCard from "@/components/interactive/StudioCard"
 
 // 折叠下方组件延迟加载，减少首屏 JS 体积
 const Tabs = dynamic(() => import("@/components/media/tabs"), { ssr: false })
@@ -27,7 +27,7 @@ const HomeContent = () => {
       </HomeSection>
       
       <HomeSection delay={0.15}>
-        <CvCard />
+        <StudioCard />
       </HomeSection>
 
       <HomeSection delay={0.2}>
