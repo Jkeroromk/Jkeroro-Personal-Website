@@ -12,7 +12,7 @@ import StudioCard from "@/components/interactive/StudioCard"
 
 // 折叠下方组件延迟加载，减少首屏 JS 体积
 const Tabs = dynamic(() => import("@/components/media/tabs"), { ssr: false })
-const GuestbookWall = dynamic(() => import("@/components/interactive/GuestbookWall"), { ssr: false })
+const ChalkboardGuestbook = dynamic(() => import("@/components/interactive/chalkboard/ChalkboardGuestbook"), { ssr: false })
 const Album = dynamic(() => import("@/components/media/album"), { ssr: false })
 const SupportRow = dynamic(() => import("@/components/interactive/SupportRow"), { ssr: false })
 const AnniversaryCounter = dynamic(() => import("@/components/interactive/AnniversaryCounter"), { ssr: false })
@@ -39,7 +39,7 @@ const HomeContent = () => {
       </HomeSection>
 
       <HomeSection delay={0.35}>
-        <GuestbookWall />
+        <ChalkboardGuestbook />
       </HomeSection>
 
       <HomeSection delay={0.4}>
