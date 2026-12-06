@@ -341,12 +341,16 @@ export function createVinylScene(container, callbacks = {}) {
   const SPEED = reducedMotion ? 0.55 : 1
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+  // 2 倍屏按 1.5 倍画：像素少将近一半，肉眼看不出差别
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  // 阴影贴图（2048²）只在场景真的动了的时候重画。唱片转动时转盘、唱片都是圆的，
+  // 阴影不变，不用每帧重算——放歌时这是最大的一笔开销。
+  renderer.shadowMap.autoUpdate = false
   renderer.setClearColor(0x000000, 0)
   const canvas = renderer.domElement
   canvas.style.display = 'block'
@@ -1130,6 +1134,7 @@ export function createVinylScene(container, callbacks = {}) {
 
   let last = performance.now() / 1000
   let hoverTick = 0
+  let lastShadow = -1
   function frame() {
     raf = 0
     // 滚出视口就停；但换唱片的动画做到一半时继续跑完（外面在等它落针才开始放歌）
@@ -1164,6 +1169,9 @@ export function createVinylScene(container, callbacks = {}) {
       cb.onFocus?.(fi)
     }
 
+    // 下面三样（唱臂随进度慢慢移、转盘转、LED 渐变）每帧都在动，但对阴影几乎没影响：
+    // 转盘和唱片是圆的，转起来阴影不变；唱臂一首歌才挪几度。它们只重画画面，阴影半秒补一次。
+    const dirtyBeforeSpin = dirty
     // 唱臂跟着进度走
     if (armMode === 'play') {
       const target = thetaForProgress(progress)
@@ -1188,11 +1196,18 @@ export function createVinylScene(container, callbacks = {}) {
       dirty = true
     }
 
+    const spinDirty = dirty && !dirtyBeforeSpin
+    dirty = dirtyBeforeSpin
+
     if (pointerPos && ++hoverTick % 3 === 0) updateHover()
     layoutSleeves(dt)
     if (items.some((it) => Math.abs(it.hover - (hovered === it.sleeve ? 1 : 0)) > 0.002)) dirty = true
 
-    if (dirty && visible) {
+    if ((dirty || spinDirty) && visible) {
+      if (dirty || now - lastShadow > 0.5) {
+        renderer.shadowMap.needsUpdate = true
+        lastShadow = now
+      }
       renderer.render(scene, camera)
       dirty = false
     }
