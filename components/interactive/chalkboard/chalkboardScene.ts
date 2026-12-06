@@ -8,7 +8,7 @@
  * - 鼠标拖动 = 在黑板上画画（手机要先打开"画画"）；点板擦 = 把画的擦掉
  * - 点一条留言 → onEntryClick（外面弹出回应面板）；点粉笔 → onChalkClick（外面打开写留言）
  *
- * 只在看得见、并且有东西在动的时候才渲染。
+ * 黑板正对镜头、不跟鼠标晃；只在看得见、并且有东西在动的时候才渲染。
  */
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -63,7 +63,7 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
   // ── 灯 ──
   scene.add(new THREE.AmbientLight(0xffffff, 0.22))
   const spot = new THREE.SpotLight(0xfff4e6, 70, 22, 0.62, 0.65, 1.5)
-  spot.position.set(0.8, 4.6, 5.2)
+  spot.position.set(0, 4.6, 5.2)
   spot.target.position.set(0, -0.2, 0)
   spot.castShadow = true
   spot.shadow.mapSize.set(512, 512)
@@ -332,14 +332,7 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, drawing: false, last: null }
     if (drawMode) canvas.setPointerCapture(e.pointerId)
   }
-  const tilt = { x: 0, y: 0 }
-  let tiltTarget = { x: 0, y: 0 }
   const onMove = (e: PointerEvent) => {
-    const r = canvas.getBoundingClientRect()
-    if (e.pointerType === 'mouse') {
-      tiltTarget = { x: (e.clientX - r.left) / r.width - 0.5, y: (e.clientY - r.top) / r.height - 0.5 }
-      kick()
-    }
     if (down && down.id === e.pointerId && canDraw(e)) {
       if (!down.drawing && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) {
         down.drawing = true
@@ -376,12 +369,10 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
       if (it) opts.onEntryClick?.(it.id, e.clientX, e.clientY)
     }
   }
-  const onLeave = () => { tiltTarget = { x: 0, y: 0 }; kick() }
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('pointerup', onUp)
   canvas.addEventListener('pointercancel', () => { down = null })
-  canvas.addEventListener('pointerleave', onLeave)
 
   function setDrawMode(on: boolean) {
     drawMode = on
@@ -395,13 +386,14 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     if (!w || !h) return
     renderer.setSize(w, h, false)
     camera.aspect = w / h
-    const needH = BOARD_H + FRAME_T * 2 + 0.5
+    const needH = BOARD_H + FRAME_T * 2 + 0.38
     const needW = BOARD_W + FRAME_T * 2 + 0.35
     const fovV = THREE.MathUtils.degToRad(camera.fov)
     const distH = needH / 2 / Math.tan(fovV / 2)
     const distW = needW / 2 / (Math.tan(fovV / 2) * camera.aspect)
     const dist = Math.max(distH, distW)
-    camera.position.set(0.35, 0.25, dist)
+    // 正对黑板，不歪不晃
+    camera.position.set(0, -0.12, dist)
     camera.lookAt(0, -0.12, 0)
     camera.updateProjectionMatrix()
     kick()
@@ -446,12 +438,6 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
       tw.fn(k)
       if (k >= 1) { tweens.delete(tw); tw.done() }
     }
-    // 跟着鼠标轻轻转一点
-    tilt.x += (tiltTarget.x - tilt.x) * 0.08
-    tilt.y += (tiltTarget.y - tilt.y) * 0.08
-    rig.rotation.y = -0.09 + tilt.x * 0.12
-    rig.rotation.x = tilt.y * 0.05
-    const settling = Math.abs(tiltTarget.x - tilt.x) + Math.abs(tiltTarget.y - tilt.y) > 0.001
     // 贴图最多每秒 30 次重新合成 + 上传显卡（写字 / 擦黑板时最吃的就是这一步）
     let pendingTex = false
     if (dirtyTex) {
@@ -463,7 +449,7 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     // 掉帧就降分辨率
     if (dt > 40 && tweens.size) { if (++slow > 12) { spot.castShadow = false; if (dpr > 1) { dpr = 1; renderer.setPixelRatio(1); resize() } slow = 0 } } else slow = 0
     inFrame = false
-    if (tweens.size || settling || needsFrame || pendingTex) raf = requestAnimationFrame(frame)
+    if (tweens.size || needsFrame || pendingTex) raf = requestAnimationFrame(frame)
   }
 
   board.drawText([], null)

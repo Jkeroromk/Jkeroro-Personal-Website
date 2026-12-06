@@ -185,9 +185,9 @@ export default function ChalkboardGuestbook() {
   if (noGL) return <GuestbookWall />
 
   return (
-    <div className="flex flex-col items-center mt-6 px-4 sm:px-6">
-      <div className="w-full sm:w-[550px]">
-        <div ref={hostRef} className="relative w-full aspect-[1/1.02]" aria-label={t.title}>
+    <div className="flex flex-col items-center mt-6 -mb-10 sm:-mb-12 px-4 sm:px-6">
+      <div className="relative w-full sm:w-[550px]">
+        <div ref={hostRef} className="relative w-full aspect-[1/0.97]" aria-label={t.title}>
           {!ready && (
             <div className="absolute inset-[6%] rounded-md bg-[#1c1e1d] border-[6px] border-[#2b2723] flex items-center justify-center text-white/30 text-xs">
               {t.loading}
@@ -295,7 +295,7 @@ export default function ChalkboardGuestbook() {
             </span>
           )}
         </div>
-        <p className="mt-2 h-4 text-center text-[11px] text-white/45">
+        <p className="absolute left-0 right-0 -bottom-5 text-center text-[11px] text-white/45 pointer-events-none">
           {notice || (drawMode ? t.drawHint : '')}
         </p>
 
