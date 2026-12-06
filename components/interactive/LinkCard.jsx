@@ -1,6 +1,6 @@
 'use client'
 
-// 居中的深色卡片入口：一行标题 + 一行等宽小字。用在 Tech Stack 上面的 CV 和页面最底部的 Support。
+// 居中的深色卡片入口：一行标题 + 一行等宽小字。用在 Tech Stack 上面的 Jkeroro Studio 和页面最底部的 Support。
 // 标题后面的小图标是绝对定位挂在文字右边的，不参与居中，
 // 这样标题文字本身跟下面 “Tech Stack” 这些居中标题在同一条中线上。
 
