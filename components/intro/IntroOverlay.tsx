@@ -120,6 +120,8 @@ export default function IntroOverlay() {
 
   const rootRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  const worldBackRef = useRef<SVGSVGElement>(null)
+  const worldFrontRef = useRef<SVGSVGElement>(null)
   const idleRef = useRef<HTMLVideoElement>(null)
   const celebRef = useRef<HTMLVideoElement>(null)
   const doorRef = useRef<HTMLButtonElement>(null)
@@ -156,7 +158,7 @@ export default function IntroOverlay() {
   // ---------- 液态铬层 ----------
   useEffect(() => {
     if (!mounted || !svgRef.current) return
-    const fx = createIntroFx(svgRef.current)
+    const fx = createIntroFx(svgRef.current, worldBackRef.current, worldFrontRef.current)
     fxRef.current = fx
     fx.start()
     return () => { fx.destroy(); fxRef.current = null }
@@ -327,6 +329,7 @@ export default function IntroOverlay() {
     >
       <div className={`${s.curtain} ${s.curtainL}`} />
       <div className={`${s.curtain} ${s.curtainR}`} />
+      <svg ref={worldBackRef} className={s.world} aria-hidden="true" preserveAspectRatio="none" />
 
       <div className={s.content}>
         <button type="button" className={`${s.lang} ${s.late}`} onClick={toggleLang} aria-label={t.langLabel}>
@@ -427,6 +430,8 @@ export default function IntroOverlay() {
 
         <div className={`${s.hint} ${s.late} ${keysHint ? s.keysHint : ''}`}>{mounted ? hint : ''}</div>
       </div>
+
+      <svg ref={worldFrontRef} className={`${s.world} ${s.worldFront}`} aria-hidden="true" preserveAspectRatio="none" />
 
     </div>
   )

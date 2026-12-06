@@ -55,6 +55,19 @@
 .parting .curtainL { transform: translateX(-101%); transition-delay: 0.25s; }
 .parting .curtainR { transform: translateX(101%); transition-delay: 0.25s; }
 
+/* 整屏的液态铬环境（水银海、远近铬团），画在 chromeWorld.ts */
+.world {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  transition: opacity 0.6s ease 0.5s;
+}
+.worldFront { z-index: 2; }
+.parting .world { opacity: 0; }
+
 /* 胶片颗粒，让纯黑不那么「数码」 */
 .root::after {
   content: "";
@@ -344,5 +357,6 @@
   .curtain, .parting .curtainL, .parting .curtainR { transition: opacity 0.4s; transform: none; }
   .parting .curtain { opacity: 0; }
   .dock::before, .vinyl svg, .eq i, .spin::after, .mark h1::after { animation: none; }
+  .parting .world { transition: opacity 0.4s; }
   .parting .window { transform: none; filter: none; }
 }

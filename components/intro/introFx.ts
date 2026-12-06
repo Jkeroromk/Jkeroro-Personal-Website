@@ -12,11 +12,16 @@
  * 再用 feSpecularLighting 在融合后的形状上打一道高光，做出金属的立体感。
  * 所有形状共用一条 userSpaceOnUse 的渐变，所以看起来是同一块反光的金属。
  *
+ * 另外：一圈斜着的细铬轨道环，几颗铬球沿着它绕铬团转（转到前面挡住铬团，转到后面被挡住）；
+ * 铬环受光的地方会闪星芒；水滴落进铬池时荡开一圈涟漪。整屏的环境（水银海、远近铬团）在 chromeWorld.ts。
+ *
  * 性能：
  * - 每帧只改十几个 SVG 属性，不重建 DOM
  * - 连续一秒多掉帧 → 去掉高光那一步，只保留融球
  * - prefers-reduced-motion：画一帧静止的样子就停
  */
+
+import { createChromeWorld, type ChromeWorld } from './chromeWorld'
 
 export type RingKey = 'bgm' | 'photo' | 'muse'
 
@@ -51,7 +56,8 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
   return e
 }
 
-export function createIntroFx(svg: SVGSVGElement): IntroFx {
+export function createIntroFx(svg: SVGSVGElement, back?: SVGSVGElement | null, front?: SVGSVGElement | null): IntroFx {
+  const world: ChromeWorld | null = back && front ? createChromeWorld(back, front) : null
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   svg.replaceChildren()
 
@@ -80,7 +86,46 @@ export function createIntroFx(svg: SVGSVGElement): IntroFx {
   el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: 9, result: 'b' }, lite)
   el('feColorMatrix', { in: 'b', values: goo }, lite)
 
+  const ball = el('radialGradient', { id: 'jk-ball', cx: '38%', cy: '30%', r: '75%' }, defs)
+  for (const [o, c] of [[0, '#ffffff'], [0.12, '#e8e8ec'], [0.38, '#6c6c72'], [0.62, '#141418'], [0.85, '#4a4a50'], [1, '#c9cacf']] as const) {
+    el('stop', { offset: o, 'stop-color': c }, ball)
+  }
+
+  // 后面一层（被铬团挡住的轨道半圈和铬球）→ 铬团 → 前面一层
+  const backG = el('g', {}, svg)
   const g = el('g', { filter: 'url(#jk-goo)', fill: 'url(#jk-chrome)' }, svg)
+  const frontG = el('g', {}, svg)
+
+  // ---------- 轨道环 ----------
+  const OX = CX, OY = CY + 8, ORX = 182, ORY = 42, OROT = -14
+  const cr = Math.cos(OROT * Math.PI / 180), sr = Math.sin(OROT * Math.PI / 180)
+  const orbitPt = (a: number) => {
+    const x = Math.cos(a) * ORX, y = Math.sin(a) * ORY
+    return [OX + x * cr - y * sr, OY + x * sr + y * cr] as const
+  }
+  const arc = (a0: number, a1: number) => {
+    const [x0, y0] = orbitPt(a0), [x1, y1] = orbitPt(a1)
+    return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${ORX} ${ORY} ${OROT} 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`
+  }
+  const ringStyle = { fill: 'none', stroke: 'url(#jk-chrome)', 'stroke-width': 2.2, 'stroke-linecap': 'round' }
+  el('path', { ...ringStyle, d: arc(Math.PI, Math.PI * 2), opacity: 0.55 }, backG)
+  el('path', { ...ringStyle, d: arc(0, Math.PI), opacity: 0.9 }, frontG)
+  const riders = [
+    { a: 0.3, r: 13, sp: 0.42 },
+    { a: 2.4, r: 8, sp: 0.42 },
+    { a: 4.3, r: 10.5, sp: 0.42 },
+  ].map(o => ({ ...o, el: el('circle', { fill: 'url(#jk-ball)', r: o.r }, frontG) }))
+
+  // ---------- 星芒：铬环受光处一闪一闪 ----------
+  const STAR = 'M0 -1L.16 -.16L1 0L.16 .16L0 1L-.16 .16L-1 0L-.16 -.16Z'
+  const stars = [
+    { a: -2.25, d: RIM - 4, ph: 0, sz: 11 },
+    { a: -1.35, d: RIM + 2, ph: 2.1, sz: 8 },
+    { a: 2.75, d: RIM - 2, ph: 4.0, sz: 7 },
+  ].map(o => ({ ...o, el: el('path', { d: STAR, fill: '#fff' }, frontG) }))
+
+  // 铬池涟漪
+  let rings: { el: SVGEllipseElement; x: number; born: number; big: boolean }[] = []
 
   // ---------- 形状 ----------
   const core = el('circle', { cx: CX, cy: CY, r: RIM }, g)
@@ -179,6 +224,32 @@ export function createIntroFx(svg: SVGSVGElement): IntroFx {
     floater.setAttribute('cx', (CX + Math.cos(fa) * fd).toFixed(2))
     floater.setAttribute('cy', (CY + Math.sin(fa) * fd).toFixed(2))
 
+    // 轨道上的铬球：转到下半圈（离你近）就放到前面那层
+    for (const rd of riders) {
+      const a = rd.a + t * rd.sp
+      const [x, y] = orbitPt(a)
+      const near = Math.sin(a) > 0
+      if (near && rd.el.parentNode !== frontG) frontG.appendChild(rd.el)
+      if (!near && rd.el.parentNode !== backG) backG.appendChild(rd.el)
+      rd.el.setAttribute('cx', x.toFixed(2))
+      rd.el.setAttribute('cy', y.toFixed(2))
+      rd.el.setAttribute('r', (rd.r * (1 + 0.22 * Math.sin(a))).toFixed(2))
+    }
+    for (const st of stars) {
+      const k = Math.pow(Math.max(0, Math.sin(t * 1.6 + st.ph)), 6)
+      const x = CX + Math.cos(st.a) * st.d, y = CY + Math.sin(st.a) * st.d
+      st.el.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(t * 40).toFixed(1)}) scale(${(st.sz * k).toFixed(2)})`)
+    }
+    rings = rings.filter(rg => {
+      const k = (now - rg.born) / 900
+      if (k >= 1) { rg.el.remove(); return false }
+      const e = ease(k), R = rg.big ? 90 : 55
+      rg.el.setAttribute('rx', (8 + e * R).toFixed(1))
+      rg.el.setAttribute('ry', (2 + e * R * 0.16).toFixed(1))
+      rg.el.setAttribute('stroke-opacity', (0.7 * (1 - k)).toFixed(2))
+      return true
+    })
+
     // 定时长出小水滴；加载完成后滴得慢一些
     if (now >= nextDrip) {
       spawnDrip(now, false, false)
@@ -212,6 +283,7 @@ export function createIntroFx(svg: SVGSVGElement): IntroFx {
       if (d.y >= POOL_Y - 6) {
         d.el.remove()
         splash(d.x, d.big)
+        rings.push({ el: el('ellipse', { cx: d.x, cy: POOL_Y, fill: 'none', stroke: '#d4d5d9', 'stroke-width': 1.2 }, frontG), x: d.x, born: now, big: d.big })
         poolBump.setAttribute('cx', d.x.toFixed(2))
         poolBumpAt = now
         poolBumpR = d.big ? 18 : 11
@@ -258,6 +330,7 @@ export function createIntroFx(svg: SVGSVGElement): IntroFx {
       progress = reduce ? 1 : 0; poolTarget = progress; shine = 0
       t0 = performance.now(); lastT = 0; slow = 0
       nextDrip = t0 + 500
+      world?.start()
       if (!running) { running = true; raf = requestAnimationFrame(frame) }
     },
     lock(key, offset = 0) {
@@ -275,6 +348,7 @@ export function createIntroFx(svg: SVGSVGElement): IntroFx {
     },
     warp() {
       shine = 1
+      world?.warp()
       stopTimer = setTimeout(() => { running = false }, 1400)
     },
     destroy() {
@@ -282,6 +356,7 @@ export function createIntroFx(svg: SVGSVGElement): IntroFx {
       cancelAnimationFrame(raf)
       if (stopTimer) clearTimeout(stopTimer)
       window.removeEventListener('pointermove', onPointer)
+      world?.destroy()
     },
   }
 }
