@@ -1,6 +1,6 @@
 import { MetadataRoute } from 'next'
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://jkeroro.vercel.app'
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jkeroro.com'
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
