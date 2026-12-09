@@ -27,11 +27,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://jkeroro.vercel.app'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jkeroro.com'),
   title: {
     default: "Jkeroro",
     template: "%s | Jkeroro",
   },
+  // 告诉 Google 正式网址是 www.jkeroro.com（不是 jkeroro.vercel.app）
+  alternates: { canonical: "/" },
   description: "Jkeroro — AI, 3D creativity, and personal projects. Welcome to my cozy corner of the internet.",
   keywords: ["Jkeroro", "personal website", "AI", "3D", "portfolio", "developer", "music"],
   authors: [{ name: "Jkeroro" }],
@@ -61,6 +63,10 @@ export const metadata: Metadata = {
     icon: [
       { url: "/favicon.ico?v=2", sizes: "any" },
       { url: "/icon.svg?v=2", type: "image/svg+xml" },
+      // Google 搜索结果的小图标要求 48 的倍数（48/96/192），给它明确的 PNG
+      { url: "/icon-48.png?v=2", sizes: "48x48", type: "image/png" },
+      { url: "/icon-96.png?v=2", sizes: "96x96", type: "image/png" },
+      { url: "/192.png?v=2", sizes: "192x192", type: "image/png" },
     ],
     // ?v=2：vercel.json 给 png/ico/svg 设了 1 年 immutable 缓存，换过的图标必须换 URL，手机才会重新抓
     apple: [{ url: "/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" }],
