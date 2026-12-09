@@ -5,6 +5,36 @@ import "./globals.css";
 import { ConditionalToaster } from "@/components/ui/conditional-toaster";
 import ClientScripts from "@/components/ClientScripts";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import { DEFAULT_SOCIAL_LINKS } from "@/lib/social-platforms";
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.jkeroro.com";
+
+// 结构化数据：告诉 Google "Jkeroro" 是一个独立的品牌/人名，不是 "Keroro" 的拼错
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      url: `${SITE_URL}/`,
+      name: "Jkeroro",
+      alternateName: ["JKeroro", "jkeroro.com"],
+      publisher: { "@id": `${SITE_URL}/#person` },
+      inLanguage: "en",
+    },
+    {
+      "@type": "Person",
+      "@id": `${SITE_URL}/#person`,
+      name: "Jkeroro",
+      url: `${SITE_URL}/`,
+      image: `${SITE_URL}/pfp.webp`,
+      sameAs: [
+        ...DEFAULT_SOCIAL_LINKS.filter((l) => l.visible).map((l) => l.url.split("?")[0]),
+        "https://studio.jkeroro.com",
+      ],
+    },
+  ],
+};
 
 const fredoka = Fredoka({
   weight: ["400", "500", "600"],
@@ -29,7 +59,8 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jkeroro.com'),
   title: {
-    default: "Jkeroro",
+    // 标题里写清楚品牌，减少 Google 把 "jkeroro" 当成 "keroro" 的拼写错误
+    default: "Jkeroro — Personal Website of Jkeroro",
     template: "%s | Jkeroro",
   },
   // 告诉 Google 正式网址是 www.jkeroro.com（不是 jkeroro.vercel.app）
@@ -43,6 +74,7 @@ export const metadata: Metadata = {
     locale: "en_US",
     siteName: "Jkeroro",
     title: "Jkeroro — Cozy Corner",
+    url: "/",
     description: "AI, 3D creativity, and personal projects. Welcome to my cozy corner.",
     images: [
       {
@@ -95,6 +127,10 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json?v=2" />
       </head>
       <body className={`${fredoka.className} ${outfit.variable} antialiased bg-black`} suppressHydrationWarning>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         <MotionConfig reducedMotion="user">
           <ErrorBoundary>
             {children}
