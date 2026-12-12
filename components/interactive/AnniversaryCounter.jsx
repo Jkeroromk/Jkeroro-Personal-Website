@@ -5,6 +5,7 @@ import { Heart } from 'lucide-react'
 import Image from 'next/image'
 import { motion } from 'framer-motion'
 import { useAnniversaryData } from '@/hooks/useAnniversaryData'
+import CountUp from '@/components/motion/CountUp'
 
 const AnniversaryCounter = () => {
   const [days, setDays] = useState(0)
@@ -201,7 +202,7 @@ const AnniversaryCounter = () => {
               
               {/* 天数显示 */}
               <div className="flex flex-col items-center gap-1 sm:gap-2">
-                <span className="text-5xl sm:text-4xl font-semibold text-white drop-shadow-lg">{days}</span>
+                <CountUp value={days} className="text-5xl sm:text-4xl font-semibold text-white drop-shadow-lg" />
                 <span className="text-lg sm:text-xl font-semibold text-pink-100 drop-shadow-md">days</span>
               </div>
             </div>

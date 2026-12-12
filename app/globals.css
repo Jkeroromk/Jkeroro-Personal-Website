@@ -349,3 +349,13 @@ body[data-scroll-locked] {
     max-height: 100dvh !important;
   }
 }
+
+/* 图标「点亮」：Tech Stack 和首屏社交图标按顺序从暗处亮起，带一下白光（components/interactive/IconGroups.jsx、SocialLinks.jsx）。
+   系统开了「减少动态效果」时，上面的全局规则会把动画时长压到 0，直接亮。 */
+.jk-dim { opacity: 0.12; }
+.jk-lit { animation: jk-light 0.75s ease-out both; }
+@keyframes jk-light {
+  0%   { opacity: 0.12; filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0)); }
+  40%  { opacity: 1;    filter: drop-shadow(0 0 9px rgba(255, 255, 255, 0.85)); }
+  100% { opacity: 1;    filter: none; }
+}

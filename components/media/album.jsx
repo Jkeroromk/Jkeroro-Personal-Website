@@ -7,7 +7,8 @@
 import Image from "next/image";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "framer-motion";
+import RevealTitle from "@/components/motion/RevealTitle";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { getRealtimeClient } from "@/lib/realtime-client";
 import DataManager from "@/lib/data-manager";
@@ -165,6 +166,29 @@ function Lightbox({ images, index, onClose, onIndex }) {
   );
 }
 
+// 照片滑进视野时像冲洗显影：先是发白的灰色底片，慢慢出颜色
+const UNDEVELOPED = { opacity: 0, filter: "grayscale(1) brightness(1.6) contrast(0.6)" };
+const DEVELOPED = { opacity: 1, filter: "grayscale(0) brightness(1) contrast(1)" };
+
+function DevelopButton({ reduceMotion, order, children, ...props }) {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: "0px 0px -40px 0px" });
+  return (
+    <motion.button
+      ref={ref}
+      {...props}
+      initial={reduceMotion ? false : UNDEVELOPED}
+      animate={inView ? DEVELOPED : undefined}
+      transition={{
+        opacity: { duration: 0.35, delay: reduceMotion ? 0 : order * 0.07 },
+        filter: { duration: 1.6, ease: [0.3, 0, 0.2, 1], delay: reduceMotion ? 0 : order * 0.07 + 0.1 },
+      }}
+    >
+      {children}
+    </motion.button>
+  );
+}
+
 const Album = () => {
   const [images, setImages] = useState([]);
   const [openIndex, setOpenIndex] = useState(null);
@@ -204,7 +228,7 @@ const Album = () => {
   return (
     <section className="flex flex-col items-center mt-16 mb-6 px-4 sm:px-6 w-full">
       <div className="w-full sm:w-[550px] flex items-end justify-between mb-4">
-        <h2 className="text-white font-extrabold text-2xl">Snapshots</h2>
+        <RevealTitle align="left" className="text-white font-extrabold text-2xl">Snapshots</RevealTitle>
         <span className="font-mono text-[10px] tracking-[0.14em] uppercase text-[#8a8a86]">
           {images.length} photos · tap to view
         </span>
@@ -214,18 +238,16 @@ const Album = () => {
         {images.map((img, i) => {
           const wide = i === 0 || (restOdd && i === images.length - 1);
           return (
-            <motion.button
+            <DevelopButton
               key={img.id}
+              reduceMotion={reduceMotion}
+              order={i % 2}
               type="button"
               onClick={() => setOpenIndex(i)}
               aria-label={img.alt ? `Open photo: ${img.alt}` : "Open photo"}
               className={`group relative overflow-hidden rounded-[14px] border border-[#202020] bg-[#0c0c0d] text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#9fd8a4] ${
                 wide ? "col-span-2 aspect-[16/10]" : "aspect-square"
               }`}
-              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "0px 0px -40px 0px" }}
-              transition={{ duration: 0.5, ease: [0.2, 0.7, 0.2, 1], delay: reduceMotion ? 0 : (i % 2) * 0.06 }}
             >
               <Image
                 src={img.src}
@@ -245,7 +267,7 @@ const Album = () => {
                   </span>
                 </>
               )}
-            </motion.button>
+            </DevelopButton>
           );
         })}
       </div>
