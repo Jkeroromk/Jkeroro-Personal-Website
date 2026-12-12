@@ -9,8 +9,6 @@ export async function GET() {
     const adminStatus = await Promise.race([
       prisma.adminStatus.findUnique({
         where: { id: 'admin' },
-        // @ts-expect-error - cacheStrategy 是 Accelerate 扩展的类型，TypeScript 可能无法识别
-        cacheStrategy: { swr: 60, ttl: 60 },
       }),
       new Promise((_, reject) => 
         setTimeout(() => reject(new Error('Database query timeout')), 10000)
