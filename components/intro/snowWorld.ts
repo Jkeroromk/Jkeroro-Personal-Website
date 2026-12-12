@@ -24,6 +24,8 @@ const WORD = 'Jkeroro'
 const ROWS = 17           // 整个字高多少块冰
 const BLOCK = 0.24        // 一块冰的边长（世界坐标）
 const FOG = new THREE.Color('#aeb3bb')
+// 退场时天黑下来，压到和首页背景差不多的黑灰色，遮罩再淡掉就看不出接缝
+const NIGHT = new THREE.Color('#0b0c0e')
 const STAGE_ORDER: RingKey[] = ['bgm', 'photo', 'muse']
 
 // ---------- 小工具 ----------
@@ -114,7 +116,8 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
   const target = new THREE.Vector3(0, ROWS * BLOCK * 0.48, 0)
 
   // ---------- 灯光：冷白天光 + 冰块里的暖白光 ----------
-  scene.add(new THREE.HemisphereLight('#e8edf4', '#5d636d', 0.9))
+  const hemi = new THREE.HemisphereLight('#e8edf4', '#5d636d', 0.9)
+  scene.add(hemi)
   const sun = new THREE.DirectionalLight('#ffffff', 2.6)
   sun.position.set(-7, 12, 8)
   sun.castShadow = true
@@ -344,13 +347,18 @@ export function createIntroFx(canvas: HTMLCanvasElement): IntroFx {
     const orbit = Math.sin(time * 0.12) * 0.16 + pointer.x * 0.12
     let lift = 0.7 + pointer.y * 0.4
     if (warpAt !== null) {
-      const w = clamp01((time - warpAt) / 1.1)
+      // 进门：天黑下来。天空、雾、灯光一起压暗到首页的黑灰色，镜头慢慢往冰字推近，
+      // 冰字里的光留到最后，雪继续下（白雪落在暗处）。暗到和首页一样了遮罩才淡掉。
+      const w = clamp01((time - warpAt) / 1.15)
       const ew = w * w * (3 - 2 * w)
-      dist *= 1 - ew * 0.82
-      lift *= 1 - ew
-      ;(scene.fog as THREE.FogExp2).density = fogBase + ew * 0.12
-      ;(scene.background as THREE.Color).copy(FOG).lerp(new THREE.Color('#f4f5f7'), ew)
+      dist *= 1 - ew * 0.38
+      lift *= 1 - ew * 0.6
+      ;(scene.fog as THREE.FogExp2).density = fogBase + ew * 0.05
+      ;(scene.background as THREE.Color).copy(FOG).lerp(NIGHT, ew)
       ;(scene.fog as THREE.FogExp2).color.copy(scene.background as THREE.Color)
+      hemi.intensity = 0.9 * (1 - ew * 0.92)
+      sun.intensity = 2.6 * (1 - ew)
+      renderer.toneMappingExposure = 1.05 - ew * 0.35
     }
     // 入场：从高处缓缓降下
     const intro = clamp01(time / 2.4)

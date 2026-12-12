@@ -37,7 +37,7 @@ const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v3-poster.web
 const MIN_SHOW = 1400   // 最少显示时间，免得一闪而过
 const MAX_WAIT = 4000   // 最多拦这么久，没加载完的进门后继续
 const QUICK_MS = 1500   // 同一会话再次进入的开场长度
-const EXIT_MS = 1250    // 门帘拉开 + 铬放大淡出的时长
+const EXIT_MS = 1550    // 雪原天黑 + 遮罩淡出的时长
 
 type Lang = 'zh' | 'en'
 type Mode = 'full' | 'quick'

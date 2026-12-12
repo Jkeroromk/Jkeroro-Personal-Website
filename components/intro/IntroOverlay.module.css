@@ -26,7 +26,8 @@
   color: var(--ink);
   color-scheme: dark;
   overflow: hidden;
-  transition: opacity 0.45s ease 0.8s;
+  /* 先等雪原暗下来（snowWorld warp 约 1.15 秒），暗对暗再淡掉 */
+  transition: opacity 0.5s ease 1s;
 }
 .parting { opacity: 0; pointer-events: none; }
 
@@ -344,3 +345,14 @@
   .root { transition: opacity 0.4s; }
   .dock::before, .vinyl svg, .eq i, .spin::after { animation: none; }
 }
+
+/* 没有 WebGL 时只有这层底色：进门时也跟着暗下来 */
+.sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0b0c0e;
+  opacity: 0;
+  transition: opacity 1s ease;
+}
+.parting .sky::after { opacity: 1; }

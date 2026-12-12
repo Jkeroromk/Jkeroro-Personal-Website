@@ -5,6 +5,7 @@ import { motion } from 'framer-motion'
 import MouseTrail from '@/components/effects/mousetrail'
 import Interact from '@/components/interactive/interact'
 import NavigationBar from '@/components/layout/NavigationBar'
+import LingeringSnow from '@/components/effects/LingeringSnow'
 
 const HomeLayout = ({ children }) => {
   // 确保页面滚动到顶部
@@ -56,6 +57,9 @@ const HomeLayout = ({ children }) => {
         <Interact/>
         <NavigationBar/>
       </motion.div>
+
+      {/* 开场雪原进门后，首页上再飘几秒雪 */}
+      <LingeringSnow />
       
       {children}
     </motion.div>
