@@ -113,8 +113,6 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        {/* 关键资源预加载 */}
-        <link rel="preload" as="image" href="/pfp.webp" type="image/webp" />
         
         {/* DNS 预解析和预连接 */}
         <link rel="dns-prefetch" href="//cdnjs.cloudflare.com" />
