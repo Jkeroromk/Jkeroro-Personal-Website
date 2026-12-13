@@ -25,7 +25,8 @@ export interface WarpFx {
 }
 
 type Phase = 'boot' | 'cruise' | 'launch' | 'type' | 'collapse' | 'iris' | 'fade' | 'end'
-type Streak = { a: number; z: number; w: number }
+type Streak = { a: number; z: number; w: number; id: number }
+type Bolt = { a: number; age: number; life: number; seed: number; reach: number }
 
 const MONO = 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace'
 const WORDS = ['JKERORO', 'JKERORO', '.COM', 'JKERORO', 'SPEED', 'JKERORO', 'TECH', 'JKERORO', 'JKERORO', 'JKERORO']
@@ -49,7 +50,7 @@ export function createWarpFx(canvas: HTMLCanvasElement, opts: { reduced?: boolea
 
   const makeStreaks = (n: number) => {
     streaks = []
-    for (let i = 0; i < n; i++) streaks.push({ a: Math.random() * Math.PI * 2, z: Math.random(), w: Math.random() })
+    for (let i = 0; i < n; i++) streaks.push({ a: Math.random() * Math.PI * 2, z: Math.random(), w: Math.random(), id: i })
   }
 
   const resize = () => {
@@ -106,6 +107,44 @@ export function createWarpFx(canvas: HTMLCanvasElement, opts: { reduced?: boolea
   const go = (p: Phase) => { phase = p; pt = 0 }
 
   // ---------- 画 ----------
+  const bolts: Bolt[] = []
+
+  /** 沿角度 a 从半径 r0 到 r1 画一条折线闪电；forkAlpha>0 时从中段分出一个叉 */
+  function jagged(a: number, r0: number, r1: number, amp: number, seed: number, forkAlpha: number, maxSeg = 7) {
+    const len = r1 - r0
+    const n = Math.max(2, Math.min(maxSeg, 2 + Math.floor(len / 22)))
+    const ca = Math.cos(a), sa = Math.sin(a)
+    const px = -sa, py = ca
+    let mx = 0, my = 0
+    ctx.beginPath()
+    ctx.moveTo(cx + ca * r0, cy + sa * r0)
+    for (let i = 1; i < n; i++) {
+      const r = r0 + (len * i) / n
+      const off = (rnd(seed + i * 1.37) - 0.5) * 2 * amp
+      const x0 = cx + ca * r + px * off, y0 = cy + sa * r + py * off
+      ctx.lineTo(x0, y0)
+      if (i === Math.floor(n / 2)) { mx = x0; my = y0 }
+    }
+    ctx.lineTo(cx + ca * r1, cy + sa * r1)
+    ctx.stroke()
+    if (forkAlpha > 0 && mx) {
+      const fa = a + (rnd(seed + 9.1) > 0.5 ? 1 : -1) * (0.35 + rnd(seed + 3.3) * 0.35)
+      const fl = len * (0.3 + rnd(seed + 5.5) * 0.2)
+      const fca = Math.cos(fa), fsa = Math.sin(fa)
+      const prev = ctx.globalAlpha, lw = ctx.lineWidth
+      ctx.globalAlpha = Math.min(prev, forkAlpha)
+      ctx.lineWidth = Math.max(0.5, lw * 0.6)
+      const off = (rnd(seed + 7.7) - 0.5) * amp
+      ctx.beginPath()
+      ctx.moveTo(mx, my)
+      ctx.lineTo(mx + fca * fl * 0.5 - fsa * off, my + fsa * fl * 0.5 + fca * off)
+      ctx.lineTo(mx + fca * fl, my + fsa * fl)
+      ctx.stroke()
+      ctx.globalAlpha = prev
+      ctx.lineWidth = lw
+    }
+  }
+
   const mono = (sz: number) => `${sz}px ${MONO}`
 
   function hud(p: number, inv: boolean, alpha = 0.75) {
@@ -158,20 +197,52 @@ export function createWarpFx(canvas: HTMLCanvasElement, opts: { reduced?: boolea
     ctx.fillRect(0, 0, W, H)
     ctx.strokeStyle = '#fff'
     const step = speed * (dt * 60)
+    // 闪电的折点每秒换 18 次，线就会「噼啪」地抖
+    const flick = Math.floor(clock * 18)
     for (const s of streaks) {
       s.z -= step * (0.6 + s.w)
       if (s.z <= 0.002) { s.z = 1; s.a = Math.random() * Math.PI * 2 }
       const r1 = R * (0.02 / s.z)
       const r2 = R * (0.02 / (s.z + speed * (3 + k * 14)))
       if (r1 > R * 1.2) continue
-      const ca = Math.cos(s.a), sa = Math.sin(s.a)
-      ctx.globalAlpha = Math.min(1, (1 - s.z) * 1.4)
+      const alpha = Math.min(1, (1 - s.z) * 1.4)
+      ctx.globalAlpha = alpha
       ctx.lineWidth = 0.6 + (1 - s.z) * 2.2
-      ctx.beginPath()
-      ctx.moveTo(cx + ca * r2, cy + sa * r2)
-      ctx.lineTo(cx + ca * r1, cy + sa * r1)
-      ctx.stroke()
+      const len = r1 - r2
+      // 大约三分之一的线是闪电，其余保持直线当速度感
+      if (len < 18 || s.w < 0.65) {
+        const ca = Math.cos(s.a), sa = Math.sin(s.a)
+        ctx.beginPath()
+        ctx.moveTo(cx + ca * r2, cy + sa * r2)
+        ctx.lineTo(cx + ca * r1, cy + sa * r1)
+        ctx.stroke()
+        continue
+      }
+      // 长的线画成折线闪电，个别再分一个叉
+      // 形状每秒只换 7 次，拖尾跟着同一条折线走，不会糊成一团
+      const seed = s.id * 13.7 + Math.floor(clock * 7 + s.w * 3)
+      const fork = s.w > 0.85 && len > 60
+      jagged(s.a, r2, r1, Math.min(16, len * 0.12), seed, fork ? alpha * 0.7 : 0, 9)
     }
+    // 偶尔从中心劈出一道大闪电，越快越频繁
+    if (Math.random() < dt * (0.9 + k * 5)) {
+      bolts.push({ a: Math.random() * Math.PI * 2, age: 0, life: 0.14 + Math.random() * 0.12, seed: Math.random() * 1000, reach: R * (0.55 + Math.random() * 0.55) })
+    }
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i]
+      b.age += dt
+      if (b.age > b.life) { bolts.splice(i, 1); continue }
+      if (rnd(b.seed + flick) < 0.25) continue // 闪烁：有几帧是灭的
+      const bs = b.seed + Math.floor(clock * 30)
+      // 外面一层粗的淡光当辉光，里面一条细的亮芯
+      ctx.globalAlpha = 0.16
+      ctx.lineWidth = 7
+      jagged(b.a, R * 0.03, b.reach, 34, bs, 0, 14)
+      ctx.globalAlpha = 1
+      ctx.lineWidth = 1.6
+      jagged(b.a, R * 0.03, b.reach, 34, bs, 0.75, 14)
+    }
+    ctx.globalAlpha = 1
     // 圆环脉冲
     for (let i = 0; i < 3; i++) {
       const rr = (clock * 1.6 + i / 3) % 1
