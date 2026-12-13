@@ -50,12 +50,16 @@ export function onIntroPhase(cb: (phase: IntroPhase) => void) {
   return () => window.removeEventListener(PHASE_EVENT, handler)
 }
 
-/** 必须在点击处理函数里同步调用，监听方才能在同一个用户手势里 play() */
-export function emitIntroEnter(music: IntroMusic) {
+/**
+ * 必须在点击处理函数里同步调用，监听方才能在同一个用户手势里 play()。
+ * markDone=false：开场还有一段转场动画，等首页真正露出来时再由遮罩自己 setIntroPhase('done')，
+ * 首页的入场动画才不会在黑幕后面先放完。
+ */
+export function emitIntroEnter(music: IntroMusic, markDone = true) {
   if (typeof window === 'undefined') return
   window.__jkIntroMusic = music
   window.dispatchEvent(new CustomEvent(ENTER_EVENT, { detail: music }))
-  setIntroPhase('done')
+  if (markDone) setIntroPhase('done')
 }
 
 /** 订阅「进入」。只在进入那一刻回调（不补发），免得组件重新挂载时又放一次音乐 */
