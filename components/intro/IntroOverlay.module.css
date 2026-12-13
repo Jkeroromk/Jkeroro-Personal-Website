@@ -28,7 +28,8 @@
 .revealing .backdrop { display: none; }
 .scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-.preload { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.preload { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+.preload video { width: 1px; height: 1px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- 界面 ---------- */

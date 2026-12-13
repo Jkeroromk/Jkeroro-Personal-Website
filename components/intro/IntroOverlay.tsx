@@ -335,7 +335,9 @@ export default function IntroOverlay() {
       <canvas ref={canvasRef} className={s.scene} aria-hidden="true" />
 
       {/* 只是预加载首页 Muse 的待机视频，不显示 */}
-      <video ref={idleRef} className={s.preload} src={AVATAR.idle} muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} />
+      <div className={s.preload} aria-hidden="true" inert>
+        <video ref={idleRef} src={AVATAR.idle} muted playsInline preload="auto" />
+      </div>
 
       <h1 className={s.sr}>Jkeroro</h1>
       <p className={s.sr} aria-live="polite">{mounted ? `${Math.round(progress * 100)}%` : ''}</p>
