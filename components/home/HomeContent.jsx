@@ -9,12 +9,13 @@ import HomeSection from './HomeSection'
 import Stack from "@/components/media/stack"
 import MusicPlayer from "@/components/media/musicPlayer"
 import StudioCard from "@/components/interactive/StudioCard"
+// Support 卡片很小（弹窗本身仍是点开才加载），直接导入，滑到底不用再等一个 JS 分包
+import SupportRow from "@/components/interactive/SupportRow"
 
 // 折叠下方组件延迟加载，减少首屏 JS 体积
 const Tabs = dynamic(() => import("@/components/media/tabs"), { ssr: false })
 const ChalkboardGuestbook = dynamic(() => import("@/components/interactive/chalkboard/ChalkboardGuestbook"), { ssr: false })
 const Album = dynamic(() => import("@/components/media/album"), { ssr: false })
-const SupportRow = dynamic(() => import("@/components/interactive/SupportRow"), { ssr: false })
 const AnniversaryCounter = dynamic(() => import("@/components/interactive/AnniversaryCounter"), { ssr: false })
 import Footer from "@/components/layout/footer"
 
