@@ -56,6 +56,8 @@ const HomeLayout = ({ children }) => {
         <Interact/>
         <NavigationBar/>
       </motion.div>
+
+      {/* 开场雪原进门后，首页上再飘几秒雪 */}
       
       {children}
     </motion.div>

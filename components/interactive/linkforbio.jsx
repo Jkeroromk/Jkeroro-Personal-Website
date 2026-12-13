@@ -6,10 +6,26 @@ import { useAuth } from "../../auth";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import ViewerStats from "./ViewerStats";
 import SocialLinks from "./SocialLinks";
+import { motion } from "framer-motion";
+import useIntroDone from "@/components/motion/useIntroDone";
 
 const Car = dynamic(() => import("../media/car"), { ssr: false, loading: () => <p>Loading...</p> });
 
+// 首屏入场（等开场遮罩拉开才开始）：
+// 车的卡片轻轻放大淡入 → 头像弹出 → 名字一个字母一个字母从下面冒出来 → 地点、访客 → 社交图标依次点亮
+const EASE = [0.22, 1, 0.36, 1];
+const NAME = "Jkeroro";
+
+function rise(go, delay, from = { opacity: 0, y: 12 }) {
+  return {
+    initial: from,
+    animate: go ? { opacity: 1, y: 0, scale: 1 } : undefined,
+    transition: { duration: 0.6, delay, ease: EASE },
+  };
+}
+
 export default function LinkforBio() {
+  const go = useIntroDone() !== null;
   const { isOnline, lastActivity, loading, isAdmin } = useAuth();
   const [hasActiveVisitors, setHasActiveVisitors] = useState(false);
   
@@ -32,10 +48,17 @@ export default function LinkforBio() {
   return (
     <>
       <div className="relative flex flex-col items-center mt-8 mx-4">
-        <Car />
+        <motion.div className="w-full flex justify-center" {...rise(go, 0, { opacity: 0, scale: 0.97 })}>
+          <Car />
+        </motion.div>
 
         {/* 个人资料显示 */}
-        <div className="absolute bottom-[-45px] flex flex-col gap-y-1 items-center">
+        <motion.div
+          className="absolute bottom-[-45px] flex flex-col gap-y-1 items-center"
+          initial={{ opacity: 0, scale: 0.6 }}
+          animate={go ? { opacity: 1, scale: 1 } : undefined}
+          transition={{ type: "spring", stiffness: 260, damping: 18, delay: 0.18 }}
+        >
           <Avatar className="size-20 border">
             <AvatarImage src="/pfp.webp" alt="个人头像" />
             <AvatarFallback>CN</AvatarFallback>
@@ -47,22 +70,38 @@ export default function LinkforBio() {
               <span className="text-white text-xs">{statusText}</span>
             </div>
           )}
-        </div>
+        </motion.div>
       </div>
 
       {/* 用户名和地理位置 */}
       <div className="flex flex-col items-center mt-12">
-        <h1 className="text-white font-bold text-2xl tracking-tight font-[family-name:var(--font-brand)]">Jkeroro</h1>
-        <h2 className="text-white font-semibold text-sm">
+        <h1
+          aria-label={NAME}
+          className="flex text-white font-bold text-2xl tracking-tight font-[family-name:var(--font-brand)]"
+        >
+          {NAME.split("").map((ch, i) => (
+            <span key={i} aria-hidden="true" className="inline-block overflow-hidden pb-[0.08em] -mb-[0.08em]">
+              <motion.span
+                className="inline-block"
+                initial={{ y: "110%" }}
+                animate={go ? { y: "0%" } : undefined}
+                transition={{ duration: 0.55, delay: 0.38 + i * 0.045, ease: EASE }}
+              >
+                {ch}
+              </motion.span>
+            </span>
+          ))}
+        </h1>
+        <motion.h2 className="text-white font-semibold text-sm" {...rise(go, 0.7, { opacity: 0, y: 6 })}>
           CN <span className="mx-1">✈️</span> HK <span className="mx-1">✈️</span> US
-        </h2>
-        <div className="mt-3">
+        </motion.h2>
+        <motion.div className="mt-3" {...rise(go, 0.8, { opacity: 0, y: 6 })}>
           <ViewerStats />
-        </div>
+        </motion.div>
       </div>
 
       {/* Social Links */}
-      <SocialLinks />
+      <SocialLinks lit={go} litDelay={0.9} />
     </>
   );
 }

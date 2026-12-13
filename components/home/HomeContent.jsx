@@ -23,7 +23,8 @@ import Footer from "@/components/layout/footer"
 const HomeContent = () => {
   return (
     <>
-      <HomeSection delay={0.1}>
+      {/* 首屏自己有入场动画（等开场遮罩拉开） */}
+      <HomeSection variant="none">
         <LinkforBio/>
       </HomeSection>
       
@@ -55,11 +56,12 @@ const HomeContent = () => {
         <Album />
       </HomeSection>
 
-      <HomeSection delay={0.65}>
+      {/* 小块只淡入，不再上浮 */}
+      <HomeSection variant="fade">
         <SupportRow />
       </HomeSection>
 
-      <HomeSection delay={0.7}>
+      <HomeSection variant="fade">
         <Footer />
       </HomeSection>
     </>

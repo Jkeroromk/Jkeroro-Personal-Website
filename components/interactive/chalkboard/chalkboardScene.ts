@@ -215,8 +215,9 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
   const eraserHome = () => moveTo(eraser, eraserRest.p, eraserRest.r, 0.25)
 
   // 写字：只把新出现的字补画上去，不整张重画
-  // pen = 有粉笔跟着一个字一个字写（新留言）；否则整页几条一起快速写出来（翻页）
-  async function write(items: PlacedEntry[], pen: boolean) {
+  // pen = 有粉笔跟着一个字一个字写（新留言）；'intro' = 黑板第一次滑进视野，粉笔把这一页一条条写出来；
+  // 否则整页几条一起快速写出来（翻页）
+  async function write(items: PlacedEntry[], pen: boolean | 'intro') {
     progress = new Map(placed.map(it => [it.id, items.includes(it) ? 0 : 1]))
     redrawText()
     const shown = new Map(items.map(it => [it.id, 0]))
@@ -231,7 +232,27 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
         dirtyTex = true
       }
     }
-    if (pen) {
+    if (pen === 'intro' && items.length) {
+      // 整页最多大约 3.5 秒写完，条数多就每条写快一点
+      const chalk = chalks[1]
+      const per = Math.min(1.1, 3.2 / items.length)
+      for (const it of items) {
+        const p0 = board.penAt(it, 0)
+        await moveTo(chalk, toLocal(p0.x, p0.y, 0.16), new THREE.Euler(-0.5, 0, -0.5), 0.16)
+        const n = it.glyphs.length + it.sign.length
+        await tween(clamp(n * 0.025, 0.3, per), k => {
+          step(it, k)
+          const p = board.penAt(it, k)
+          const v = toLocal(p.x, p.y, 0.16)
+          chalk.position.set(v.x + Math.sin(k * 90) * 0.01, v.y + Math.cos(k * 70) * 0.012, v.z)
+        })
+        step(it, 1)
+      }
+      progress = null
+      await moveTo(chalk, chalkRest[1].p, chalkRest[1].r, 0.35)
+      return
+    }
+    if (pen === true) {
       const chalk = chalks[1]
       const it = items[0]
       const p0 = board.penAt(it, 0)
@@ -290,7 +311,7 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     page = Math.min(page, pages.length - 1)
     lay()
     // 第一次有数据且已经在视口里：把第一页写出来
-    if (!hadEntries && firstShown && !reduceMotion) run(() => write(placed, false))
+    if (!hadEntries && firstShown && !reduceMotion) run(() => write(placed, 'intro'))
     else if (!busy) redrawText()
   }
 
@@ -407,7 +428,7 @@ export function createChalkboardScene(container: HTMLElement, opts: ChalkboardOp
     visible = en.isIntersecting
     if (visible && !firstShown) {
       firstShown = true
-      if (entries.length && !reduceMotion) run(() => write(placed, false))
+      if (entries.length && !reduceMotion) run(() => write(placed, 'intro'))
     }
     if (visible) kick()
   }, { threshold: 0.2 })

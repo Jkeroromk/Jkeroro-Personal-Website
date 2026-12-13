@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import RevealTitle from "@/components/motion/RevealTitle";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useProjects } from "@/hooks/useProjects";
 import { outfit, jetbrainsMono } from "@/lib/fonts";
@@ -175,9 +176,9 @@ const ProjectIndex = () => {
   );
 
   const heading = (
-    <h2 className="text-white font-bold text-[28px] sm:text-3xl tracking-[-0.01em] text-center">
+    <RevealTitle className="text-white font-bold text-[28px] sm:text-3xl tracking-[-0.01em] text-center">
       Personal Project Collection
-    </h2>
+    </RevealTitle>
   );
 
   if (error || !projects.length) {

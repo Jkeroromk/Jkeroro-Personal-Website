@@ -23,7 +23,8 @@ function chunk(list, size) {
   return rows
 }
 
-const SocialLinks = () => {
+// lit：首屏入场时图标依次「点亮」（由 LinkforBio 在开场遮罩拉开后打开）；不传就不做动画
+const SocialLinks = ({ lit, litDelay = 0 }) => {
   const [links, setLinks] = useState(DEFAULT_SOCIAL_LINKS)
 
   useEffect(() => {
@@ -58,6 +59,7 @@ const SocialLinks = () => {
         >
           {row.map(({ id, platform, name, url }, j) => {
             const { Icon, hover } = getPlatform(platform)
+            const order = i * LINKS_PER_ROW + j
             return (
               <a
                 key={id || `${platform}-${j}`}
@@ -65,7 +67,8 @@ const SocialLinks = () => {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={name}
-                className="flex flex-col items-center justify-center group w-[60px]"
+                className={`flex flex-col items-center justify-center group w-[60px] ${lit === undefined ? '' : lit ? 'jk-lit' : 'jk-dim'}`}
+                style={lit ? { animationDelay: `${litDelay + order * 0.06}s` } : undefined}
               >
                 <div className="relative flex flex-col items-center">
                   <Icon size={25} className={`hover:scale-[2.0] transform transition-transform duration-300 text-white ${hover}`} />
