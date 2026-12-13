@@ -268,7 +268,89 @@ function splitFrontRear(mesh) {
 const DOOR_PART = /^(L_Door|R_door|Door)/;
 const DOOR_OPEN_ANGLE = THREE.MathUtils.degToRad(62);
 
+/**
+ * 模型作者把内饰按"离中线 0.62 m"一刀切成了门内饰（Door_L_* / Door_R_*），结果仪表台两端的几块小零件
+ * （出风口叶片、开关、饰条、氛围灯）也被切进了门里。开门时它们跟着门转出去，悬在半空。
+ * 这里按连通块拆开：整块都在门板内侧（|x| < 0.69 m；碎片最远到 0.675 m，门板零件最靠里也到 0.70 m）的留在车身上，其余照旧跟门走。
+ * 量过原模型：这样拆出来的只有仪表台端头的碎片，门板本身一块都不会被拆走。
+ */
+const DOOR_TRIM_PART = /^Door_[LR]_/;
+const DOOR_INNER_X = 0.69;
+
+export function detachDashBitsFromDoors(car) {
+  car.updateMatrixWorld(true);
+  const targets = [];
+  car.traverse((node) => {
+    if (node.isMesh && DOOR_TRIM_PART.test(node.name) && node.geometry.index) targets.push(node);
+  });
+
+  const v = new THREE.Vector3();
+  for (const mesh of targets) {
+    const geometry = mesh.geometry;
+    const position = geometry.attributes.position;
+    const index = geometry.index.array;
+    const count = position.count;
+
+    // 连通块：共用顶点的三角形连在一起；位置重合的顶点（UV 接缝处拆开的）也算连着
+    const parent = new Int32Array(count);
+    for (let i = 0; i < count; i++) parent[i] = i;
+    const find = (a) => {
+      while (parent[a] !== a) a = parent[a] = parent[parent[a]];
+      return a;
+    };
+    const union = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[rb] = ra;
+    };
+    for (let i = 0; i < index.length; i += 3) {
+      union(index[i], index[i + 1]);
+      union(index[i], index[i + 2]);
+    }
+    const seen = new Map();
+    const worldX = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      v.fromBufferAttribute(position, i);
+      const key = `${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)}`;
+      if (seen.has(key)) union(seen.get(key), i);
+      else seen.set(key, i);
+      worldX[i] = Math.abs(v.applyMatrix4(mesh.matrixWorld).x);
+    }
+
+    // 每个连通块离中线最远的点
+    const reach = new Map();
+    for (let i = 0; i < count; i++) {
+      const root = find(i);
+      reach.set(root, Math.max(reach.get(root) ?? 0, worldX[i]));
+    }
+
+    const door = [];
+    const body = [];
+    for (let i = 0; i < index.length; i += 3) {
+      const inboard = reach.get(find(index[i])) < DOOR_INNER_X;
+      (inboard ? body : door).push(index[i], index[i + 1], index[i + 2]);
+    }
+    if (!body.length) continue;
+
+    const subset = (indices) => {
+      const g = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(geometry.attributes)) g.setAttribute(name, attribute);
+      g.setIndex(indices);
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      return g;
+    };
+    const dash = mesh.clone();
+    dash.name = `Dash_${mesh.name}`; // 不能以 Door 开头，否则又会被挂到门上
+    dash.geometry = subset(body);
+    mesh.parent.add(dash);
+    if (door.length) mesh.geometry = subset(door);
+    else mesh.removeFromParent();
+  }
+}
+
 function rigDoors(car) {
+  detachDashBitsFromDoors(car);
   car.updateMatrixWorld(true);
   const parts = { left: [], right: [] };
   const box = new THREE.Box3();

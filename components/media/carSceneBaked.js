@@ -16,7 +16,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { PAINTS, RIMS, INTERIORS, DEFAULT_PAINT, DEFAULT_INTERIOR, DEFAULT_RIM, viewDistanceFactor } from "./carScene";
+import { PAINTS, RIMS, INTERIORS, DEFAULT_PAINT, DEFAULT_INTERIOR, DEFAULT_RIM, viewDistanceFactor, detachDashBitsFromDoors } from "./carScene";
 import { createPostFX } from "./showroomPostFX";
 
 // 烘焙版（宽屏用）：同一台车，多了一套光照贴图 UV（TEXCOORD_1），Draco + WebP 压缩。
@@ -346,6 +346,7 @@ const DOOR_PART = /^(L_Door|R_door|Door)/;
 const DOOR_OPEN_ANGLE = THREE.MathUtils.degToRad(62);
 
 function rigDoors(car) {
+  detachDashBitsFromDoors(car); // 仪表台端头被切进门内饰的碎片留在车身上（见 carScene.js）
   car.updateMatrixWorld(true);
   const parts = { left: [], right: [] };
   const box = new THREE.Box3();
