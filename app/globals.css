@@ -204,6 +204,11 @@ html[data-rail="right"] #nav-bar > * + * {
   pointer-events: none;
 }
 
+/* 开场点阵收进鼠标的那一下（IntroOverlay），网站鼠标先藏起来，圆环扩开时再出现 */
+body.jk-intro-launch .cursor {
+  opacity: 0 !important;
+}
+
 .ink-tip {
   position: fixed;
   top: 0;

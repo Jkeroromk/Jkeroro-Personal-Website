@@ -6,10 +6,12 @@
  * 首页直接渲染在 / 上，这个遮罩盖在最上面：
  * - 首次访问（本次会话）：等三项真实加载（音乐 / 图片 / Muse），最少 1.4 秒、最多 4 秒，
  *   然后出现「音乐开关 + 进入」。点进入时（用户手势）通知音乐播放器开始播放。
- * - 同一会话里刷新或回来：不拦人，隧道飞一小会儿自动冲进去；点任意处直接冲。
+ * - 同一会话里刷新或回来：不拦人，点阵亮一小会儿自动进去；点任意处直接进。
  * - 语言：默认跟随浏览器首选语言（中文显示中文，其余英文）；手动切换后记住。
- * - 视觉：黑白光速。扫描线 → 光速隧道（速度跟着真实加载进度）→ 点进入后猛加速 →
- *   巨字 JKERORO 反相硬切 → 缩成一个点 → 冲击波圆环扩开，圈里就是首页（画面在 warpFx.ts）。
+ * - 视觉：黑白点阵（画面在 dotFx.ts），和网站的鼠标（白色小圆点 + 细拖尾）是同一套语言。
+ *   整屏小圆点 → 扫描线按真实加载进度点亮巨字 JKERORO → 鼠标经过的点变大、连线 →
+ *   点进入：从点击处荡开波纹 → 巨字反相硬切 → 所有点被吸进点击的位置 →
+ *   从那个点扩开冲击波圆环，圈里就是首页。动画期间先藏起网站鼠标，免得和点阵叠成一个黑洞。
  *   首页的入场动画等圆环开始扩时才开始（那一刻才 setIntroPhase('done')）。
  */
 
@@ -24,7 +26,7 @@ import {
   setIntroPhase,
   writeStorage,
 } from '@/lib/intro-signal'
-import { createWarpFx, type StageKey, type WarpFx } from './warpFx'
+import { createDotFx, type IntroFx, type Point, type StageKey } from './dotFx'
 import s from './IntroOverlay.module.css'
 
 const AVATAR = {
@@ -35,7 +37,7 @@ const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v3-poster.web
 
 const MIN_SHOW = 1400   // 最少显示时间，免得一闪而过
 const MAX_WAIT = 4000   // 最多拦这么久，没加载完的进门后继续
-const QUICK_MS = 900    // 同一会话再次进入：隧道飞这么久就自动冲进去
+const QUICK_MS = 900    // 同一会话再次进入：点阵亮这么久就自动进去
 
 type Lang = 'zh' | 'en'
 type Mode = 'full' | 'quick'
@@ -104,6 +106,19 @@ function loadImages() {
   return Promise.all([...imgs, document.fonts?.ready ?? Promise.resolve()])
 }
 
+/** 用键盘进入时从哪里收点：有鼠标就用鼠标的位置，没有就用「进入」按钮的中心 */
+function keyOrigin(fallback: HTMLElement | null): Point | undefined {
+  const hover = !window.matchMedia?.('(hover: none)').matches
+  if (hover && typeof window.lastMouseX === 'number' && typeof window.lastMouseY === 'number') {
+    return { x: window.lastMouseX, y: window.lastMouseY }
+  }
+  if (fallback) {
+    const r = fallback.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }
+  return undefined
+}
+
 export default function IntroOverlay() {
   const [mounted, setMounted] = useState(false)
   const [mode, setMode] = useState<Mode>('full')
@@ -118,7 +133,7 @@ export default function IntroOverlay() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const idleRef = useRef<HTMLVideoElement>(null)
   const doorRef = useRef<HTMLButtonElement>(null)
-  const fxRef = useRef<WarpFx | null>(null)
+  const fxRef = useRef<IntroFx | null>(null)
   const enteredRef = useRef(false)
   const readyRef = useRef(false)
   const doneRef = useRef<Done>({ bgm: false, photo: false, muse: false })
@@ -153,7 +168,7 @@ export default function IntroOverlay() {
     if (!mounted || !canvasRef.current) return
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     const quick = readStorage('session', INTRO_SEEN_KEY) != null
-    const fx = createWarpFx(canvasRef.current, { reduced, quick })
+    const fx = createDotFx(canvasRef.current, { reduced, quick })
     fxRef.current = fx
     fx.start()
     return () => { fx.destroy(); fxRef.current = null }
@@ -222,10 +237,15 @@ export default function IntroOverlay() {
   }, [ready, mode])
 
   // ---------- 进门 ----------
-  const leave = useCallback((quick: boolean) => {
+  const leave = useCallback((quick: boolean, origin?: Point) => {
     setLaunched(true)
     const home = document.getElementById('jk-home')
+    const o = origin ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+    // 点阵会收进点击的位置，网站鼠标先藏起来，圆环扩开时再出现在同一个位置
+    document.body.classList.add('jk-intro-launch')
+    const showCursor = () => document.body.classList.remove('jk-intro-launch')
     const finish = () => {
+      showCursor()
       if (home) { home.style.transform = ''; home.style.transition = ''; home.style.transformOrigin = '' }
       setGone(true)
     }
@@ -233,12 +253,14 @@ export default function IntroOverlay() {
     if (!fx) { setIntroPhase('done'); finish(); return }
     fx.launch({
       quick,
+      origin: o,
       onReveal: () => {
+        showCursor()
         setRevealing(true)
         setIntroPhase('done')
-        // 镜头从首页里面「落」回来：1.14 → 1，和圆环同一条缓动
+        // 镜头从首页里面「落」回来：1.14 → 1，以点击处为中心，和圆环同一条缓动
         if (home && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-          home.style.transformOrigin = `50% ${window.scrollY + window.innerHeight / 2}px`
+          home.style.transformOrigin = `${o.x}px ${window.scrollY + o.y}px`
           home.style.transition = 'none'
           home.style.transform = 'scale(1.14)'
           void home.offsetWidth
@@ -251,22 +273,22 @@ export default function IntroOverlay() {
   }, [])
 
   /** 首次访问点「进入」——一定是在点击/按键处理函数里同步调用 */
-  const enter = useCallback((withMusic: boolean) => {
+  const enter = useCallback((withMusic: boolean, origin?: Point) => {
     if (!readyRef.current || enteredRef.current) return
     enteredRef.current = true
     writeStorage('local', AUDIO_PERMISSION_KEY, withMusic ? 'allowed' : 'declined')
     writeStorage('session', INTRO_SEEN_KEY, '1')
     emitIntroEnter(withMusic, false)
-    leave(false)
+    leave(false, origin ?? keyOrigin(doorRef.current))
   }, [leave])
 
   /** 同一会话再次进入。fromGesture：用户点了/按了键，可以直接放音乐 */
-  const quickEnter = useCallback((fromGesture: boolean) => {
+  const quickEnter = useCallback((fromGesture: boolean, origin?: Point) => {
     if (enteredRef.current) return
     enteredRef.current = true
     const allowed = readStorage('local', AUDIO_PERMISSION_KEY) === 'allowed'
     emitIntroEnter(allowed ? (fromGesture ? true : 'armed') : false, false)
-    leave(true)
+    leave(true, origin ?? keyOrigin(null))
   }, [leave])
 
   // ---------- 同一会话再次进入：快速版 ----------
@@ -328,7 +350,7 @@ export default function IntroOverlay() {
       aria-modal="true"
       aria-label="Jkeroro"
       lang={lang === 'zh' ? 'zh-CN' : 'en'}
-      onPointerDown={() => { if (mode === 'quick') quickEnter(true) }}
+      onPointerDown={e => { if (mode === 'quick') quickEnter(true, { x: e.clientX, y: e.clientY }) }}
     >
       {/* canvas 还没开始画之前的黑底；圆环开始扩时去掉，让首页从圈里透出来 */}
       <div className={s.backdrop} aria-hidden="true" />
@@ -366,7 +388,7 @@ export default function IntroOverlay() {
               ref={doorRef}
               type="button"
               className={s.door}
-              onClick={() => enter(soundOn)}
+              onClick={e => enter(soundOn, e.detail > 0 ? { x: e.clientX, y: e.clientY } : undefined)}
               tabIndex={ready ? 0 : -1}
             >
               <span>{t.door}</span>

@@ -1,7 +1,7 @@
-/* 开场遮罩 — 黑白光速
-   整屏是 warpFx.ts 画的光速隧道和四角 HUD；
+/* 开场遮罩 — 黑白点阵
+   整屏是 dotFx.ts 画的点阵、巨字和四角 HUD；
    DOM 只放右上语言切换、下方「欢迎语 + 音乐开关 + 进入」。
-   点进入后按钮先退场，画面冲刺、巨字、缩点，冲击波圆环里透出首页。 */
+   点进入后按钮先退场，波纹、巨字反相、点阵收进点击处，冲击波圆环里透出首页。 */
 
 .root {
   --ink: #ffffff;
@@ -76,7 +76,7 @@
   pointer-events: none;
 }
 .dock::before {
-  /* 一团黑雾垫在按钮后面，隧道的光线从后面穿过时字还看得清 */
+  /* 一团黑雾垫在按钮后面，压住背后的点阵，字更清楚 */
   content: "";
   position: absolute;
   inset: -70px -160px;
@@ -152,7 +152,7 @@
   .door kbd { display: none; }
   .keysHint { visibility: hidden; }
 }
-/* 减少动态效果：没有隧道，点进入后整层淡出 */
+/* 减少动态效果：点阵不动，点进入后整层淡出 */
 @media (prefers-reduced-motion: reduce) {
   .eq i { animation: none; }
   .root { transition: opacity 0.4s ease; }
