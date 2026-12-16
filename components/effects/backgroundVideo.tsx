@@ -7,13 +7,12 @@ export default function BackgroundVideo() {
   const videoRef = useRef<HTMLVideoElement>(null);
   // 背景视频压成 720p（约 2.4MB，烟雾本来就是糊的，放大后看不出差别；原来 1080p 22.7MB）。
   // 用 H.264 而不是 AV1：老显卡没有 AV1 硬解，软解反而更卡。
-  // 首页在开场遮罩下面就挂载了，等访客点「进入」（done）再下载和解码，
-  // 不和开场的 3D 雪原抢显卡和带宽。文件名带版本号：.mp4 是一年 immutable 缓存。
+  // 等首屏资源就绪再开始加载。开场和主页共用这个视频，揭幕时不重播。
   const [canLoad, setCanLoad] = useState(false);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => onIntroPhase((phase) => {
-    if (phase === "done") setCanLoad(true);
+    if (phase === "ready" || phase === "done") setCanLoad(true);
   }), []);
 
   useEffect(() => {
@@ -38,8 +37,8 @@ export default function BackgroundVideo() {
       });
     }
 
-    // 弱显卡兜底：全屏视频每出一帧，上面所有毛玻璃层都要重新合成。
-    // 视频开播 2 秒后量 3 秒帧率，中位数低于约 40fps 就让烟雾定格在当前这一帧
+    // 仅在主页可见、视频已播放后测速，避免把开场的 WebGL 负载算进去。
+    // 等 2 秒后量 3 秒帧率，中位数低于约 40fps 就让烟雾定格在当前这一帧
     // （画面还在，只是不动），把显卡让给页面动画。正常电脑上不会触发。
     let raf = 0;
     let timer = 0;
@@ -62,8 +61,13 @@ export default function BackgroundVideo() {
       video.removeEventListener("playing", onPlaying);
       timer = window.setTimeout(measure, 2000);
     };
-    video.addEventListener("playing", onPlaying);
+    const unsubscribe = onIntroPhase((phase) => {
+      if (phase !== "done" || timer) return;
+      if (!video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) onPlaying();
+      else video.addEventListener("playing", onPlaying);
+    });
     return () => {
+      unsubscribe();
       video.removeEventListener("playing", onPlaying);
       clearTimeout(timer);
       cancelAnimationFrame(raf);
@@ -73,8 +77,9 @@ export default function BackgroundVideo() {
   return (
     <div className="fixed -z-50 overflow-hidden will-change-transform" style={{ top: '-50px', left: '-50px', right: '-50px', bottom: '-50px' }}>
       <video
+        data-jk-smoke=""
+        aria-hidden="true"
         ref={videoRef}
-        autoPlay
         loop
         muted
         playsInline
