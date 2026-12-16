@@ -6,6 +6,7 @@ import {
   AUDIO_PERMISSION_KEY, LANG_KEY, emitIntroEnter, readStorage, setIntroPhase, writeStorage,
 } from '@/lib/intro-signal'
 import { createSoundscape } from './soundscape'
+import { letters } from './chromeMark'
 import s from './IntroOverlay.module.css'
 
 const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v3-poster.webp']
@@ -14,12 +15,12 @@ const MAX_WAIT = 4000
 type Lang = 'zh' | 'en'
 const T = {
   en: {
-    tag: 'Welcome to my cozy place', music: 'Enter with music', muted: 'Enter muted',
+    music: 'Enter with music', muted: 'Enter muted',
     enter: 'Enter', choose: 'Switch sound', loading: 'Loading', lang: '切换到中文',
     late: 'Music may start a little later.',
   },
   zh: {
-    tag: '欢迎来到我的小窝', music: '开启音乐进入', muted: '静音进入',
+    music: '开启音乐进入', muted: '静音进入',
     enter: '进入', choose: '切换声音', loading: '加载中', lang: 'Switch to English',
     late: '音乐还在加载，进入后会自动接上。',
   },
@@ -75,6 +76,30 @@ function Flight() {
   )
 }
 
+function Signature() {
+  return (
+    <h1 id="jk-intro-title" className={s.name}>
+      <span className={s.sr}>Jkeroro</span>
+      {['upper','lower'].map(half => (
+        <svg key={half} className={half === 'upper' ? s.upper : s.lower}
+          aria-hidden="true" viewBox="0 0 880 88" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id={`jk-silver-${half}`} x1="0" y1="0" x2="0" y2="1">
+              <stop stopColor="#fff" />
+              <stop offset=".52" stopColor="#f5f5f5" />
+              <stop offset=".85" stopColor="#c4c4c4" />
+              <stop offset="1" stopColor="#fdfdfd" />
+            </linearGradient>
+          </defs>
+          <g fill={`url(#jk-silver-${half})`} fillRule="evenodd">
+            {letters.map(({x,path}) => <path key={x} transform={`translate(${x} 0)`} d={path} />)}
+          </g>
+        </svg>
+      ))}
+    </h1>
+  )
+}
+
 /** Keep the entrance on every mount. Only the preferred action is remembered. */
 export default function IntroOverlay() {
   const [lang, setLang] = useState<Lang>('en')
@@ -86,7 +111,7 @@ export default function IntroOverlay() {
   const [revealing, setRevealing] = useState(false)
   const [gone, setGone] = useState(false)
   const scene = useRef<HTMLCanvasElement>(null)
-  const logo = useRef<HTMLCanvasElement>(null)
+  const disc = useRef<HTMLDivElement>(null)
   const idle = useRef<HTMLVideoElement>(null)
   const music = useRef<HTMLButtonElement>(null)
   const muted = useRef<HTMLButtonElement>(null)
@@ -117,12 +142,11 @@ export default function IntroOverlay() {
   }, [revealing, gone])
 
   useEffect(() => {
-    if (gone || !scene.current || !logo.current) return
-    fx.current = createSoundscape(scene.current, logo.current)
+    if (gone || !scene.current || !disc.current) return
+    fx.current = createSoundscape(scene.current, disc.current)
     return () => { fx.current?.destroy(); fx.current = null }
   }, [gone])
 
-  useEffect(() => { fx.current?.mute(!sound) }, [sound])
   useEffect(() => { fx.current?.progress(loaded/3) }, [loaded])
 
   // Music metadata, image/font decoding and the silent Muse video settle independently.
@@ -191,8 +215,8 @@ export default function IntroOverlay() {
     const reveal = setTimeout(() => {
       setRevealing(true)
       setIntroPhase('done')
-    },reduced ? 0 : 540)
-    const finish = setTimeout(() => setGone(true),reduced ? 200 : 1280)
+    },reduced ? 0 : 630)
+    const finish = setTimeout(() => setGone(true),reduced ? 200 : 1460)
     return () => { clearTimeout(reveal); clearTimeout(finish) }
   }, [launched])
 
@@ -229,13 +253,10 @@ export default function IntroOverlay() {
       <div className={s.preload} aria-hidden="true" inert>
         <video ref={idle} src="/jkeroro-avatar/avatar-idle.mp4" muted playsInline preload="auto" />
       </div>
+      <div className={s.disc} ref={disc} aria-hidden="true" />
       <canvas className={s.smoke} ref={scene} aria-hidden="true" />
-      <div className={s.emblem} aria-hidden="true">
-        <canvas className={s.metal} ref={logo} />
-        <div className={s.flat} />
-      </div>
       <div className={s.top}>
-        <div className={s.route}>CN <Flight /> HK <Flight /> US</div>
+        <span className={s.monogram} aria-hidden="true" />
         <button className={s.lang} type="button" aria-label={t.lang} onClick={toggleLang}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55">
             <circle cx="12" cy="12" r="9.5" /><ellipse cx="12" cy="12" rx="4.4" ry="9.5" /><path d="M2 12H22" />
@@ -243,12 +264,13 @@ export default function IntroOverlay() {
           <span className={lang==='en' ? s.active : ''}>EN</span><i /><span className={lang==='zh' ? s.active : ''}>中</span>
         </button>
       </div>
+      <Signature />
+      <div className={s.route}>CN <Flight /> HK <Flight /> US</div>
       <div className={s.copy}>
-        <h1 id="jk-intro-title">Jkeroro</h1>
-        <p>{t.tag}</p>
         <div className={s.actions}>
           {!ready ? (
             <div className={s.loader} role="progressbar" aria-label={t.loading} aria-valuemin={0} aria-valuemax={3} aria-valuenow={loaded}>
+              <span>{t.loading}</span>
               <div><i style={{transform: `scaleX(${loaded/3})`}} /></div>
               <span>{Math.round(loaded*100/3)}%</span>
             </div>
@@ -269,7 +291,7 @@ export default function IntroOverlay() {
         {ready && slowTrack && sound && <p className={s.late} role="status">{t.late}</p>}
       </div>
       {ready && <div className={s.keys}><kbd>↵</kbd>{t.enter}<kbd>M</kbd>{t.choose}</div>}
-      <div className={s.flash} aria-hidden="true" />
+      <div className={s.slit} aria-hidden="true" />
     </div>
   )
 }
