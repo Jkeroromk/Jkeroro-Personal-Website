@@ -1,3 +1,5 @@
+import { makeOrbit } from './orbit'
+
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 
 // A single pass draws the backlit smoke, occluding disc and radial motion.
@@ -16,6 +18,7 @@ varying vec2 uv;
 uniform sampler2D field;
 uniform vec3 bounds;
 uniform vec2 pointer;
+uniform vec4 contact;
 uniform float clock, loadAmount, impact, pixel;
 
 vec2 noiseAt(vec2 p) {
@@ -37,19 +40,22 @@ float bell(float d) { return exp(-d*d); }
 void main() {
   // Coordinates are in eclipse radii and positive y points up.
   vec2 p = (uv-vec2(.5,bounds.z))*bounds.xy;
-  float t = clock*.14;
+  float t = clock*.21;
   float arrive = smoothstep(0.,1.26,clock);
   float charge = smoothstep(.0,.39,impact);
   float rush = smoothstep(.31,1.,impact);
   float tunnel = smoothstep(.30,.59,impact)*(1.-smoothstep(.78,1.,impact));
   float uncover = smoothstep(.54,.94,impact);
   float radius = 1. + .34*(1.-arrive) - .115*charge + rush*rush*max(2.7,.68*length(bounds.xy));
-  p -= pointer*.056*(1.-charge);
+  vec2 cursorDiff = p-contact.xy;
+  float nearby = exp(-dot(cursorDiff,cursorDiff)*2.7);
+  p += vec2(-cursorDiff.y,cursorDiff.x)*nearby*.6*contact.z;
+  p -= pointer*.082*(1.-charge);
   float r = max(length(p),.0001);
   vec2 dir = p/r;
   float edge = r-radius;
   float outside = smoothstep(-pixel,pixel,edge);
-  float a = .83 + .215*sin(t*1.35) - .3*pointer.x + .14*pointer.y
+  float a = 1.01 + .43*sin(t*1.85) - .48*pointer.x + .32*pointer.y
             + (1.-arrive)*1.55 - .9*charge;
   vec2 sun = vec2(cos(a),sin(a));
   float facing = dot(sun,dir);
@@ -59,7 +65,9 @@ void main() {
 
   // A wind-sheared pair of plumes. Three scales of domain warping break
   // the contours into billows, folds and long, torn filaments.
-  vec2 q = p - dir*(radius-1.)*.79 - pointer*.135;
+  vec2 q = p - dir*(radius-1.)*.79 - pointer*.19;
+  q += cursorDiff*nearby*(.39+.63*contact.z);
+  q += dir*bell((r-1.23)*4.)*.066*contact.w*sin(clock*9.+p.x*5.);
   vec2 tangent = vec2(-dir.y,dir.x);
   vec2 wind = vec2(.47,-.89)*t;
   vec2 low = curl(q*1.56 + wind + tangent*(.15+.12*sin(t)));
@@ -94,9 +102,12 @@ void main() {
   float star = .94*bell(length(glint)*15.)+.36*bell(length(glint)*4.1);
   star += .67*bell(glint.y/(pixel+.004))*exp(-abs(glint.x)*4.);
   star += .22*bell(glint.x/(pixel+.003))*exp(-abs(glint.y)*11.);
-  light += star;
+  light += star + .105*nearby*contact.z*wisp;
+  light += .055*threads*bell((edge-.21)*3.)*max(0.,contact.w);
+  float grain = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))+fract(clock*.57)));
+  light += (grain-.5)*.027;
   float mask = bell(p.y*3.85)*(1.-smoothstep(1.94,2.96,abs(p.x)));
-  light *= 1.-.88*mask*(1.-charge);
+  light *= 1.-.86*mask*(1.-charge);
   light *= exposure;
   // A soft strip above and below the horizon lets the background show through.
   float alpha = mix(1.,.26+.36*mask,outside);
@@ -104,12 +115,13 @@ void main() {
   if (impact > 0.) {
     // Perspective streaks have independent lengths and speeds. They start
     // behind the limb and overtake the viewer as the camera enters the umbra.
-    float lane = atan(p.y,p.x)*46.;
+    float lane = atan(p.y,p.x+.00001)*42.+rush*8.;
     vec4 speed = texture2D(field,(vec2(floor(lane),92.)+.5)/256.);
     float along = fract(speed.r + impact*(.86+speed.g*.76));
     float travel = .46+along*along*5.7;
-    float streak = bell((r-travel)/(.07+along*.6))*bell((fract(lane)-.5)*9.);
-    light += tunnel*(streak*(.18+speed.b)+.24*plume+.35*air);
+    float streak = bell((r-travel)/(.07+along*.6))*bell((fract(lane)-.5)*6.);
+    light += tunnel*(streak*(.09+.51*speed.b)+.39*plume+.35*air);
+    light += tunnel*.28*bell((r-.95-rush*2.+mass*.26)*6.);
     light += bell((impact-.49)*11.)*(.55*bell(r*1.13)+.11);
     alpha = mix(alpha,1.,tunnel*.72);
     float windowRadius = radius*smoothstep(.54,.95,impact);
@@ -125,25 +137,29 @@ void main() {
 function makeFog(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl', { antialias:false, depth:false, powerPreference:'low-power' })
   if (!gl) return null
-  const program = gl.createProgram()
-  if (!program) return null
-  for (const [kind,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]] as const) {
-    const shader = gl.createShader(kind)
-    if (!shader) { gl.deleteProgram(program); return null }
-    gl.shaderSource(shader,src)
-    gl.compileShader(shader)
-    gl.attachShader(program,shader)
-    gl.deleteShader(shader)
+  const compile = (vs: string, fs: string) => {
+    const program = gl.createProgram()
+    if (!program) return null
+    for (const [kind,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]] as const) {
+      const shader = gl.createShader(kind)
+      if (!shader) { gl.deleteProgram(program); return null }
+      gl.shaderSource(shader,src)
+      gl.compileShader(shader)
+      gl.attachShader(program,shader)
+      gl.deleteShader(shader)
+    }
+    gl.linkProgram(program)
+    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) { gl.deleteProgram(program); return null }
+    return program
   }
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) { gl.deleteProgram(program); return null }
+  const program = compile(vertex,fragment)
+  if (!program) return null
+  const orbit = makeOrbit(gl,compile)
   gl.useProgram(program)
   const triangle = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER,triangle)
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
   const xy = gl.getAttribLocation(program,'xy')
-  gl.enableVertexAttribArray(xy)
-  gl.vertexAttribPointer(xy,2,gl.FLOAT,false,0,0)
   const texture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D,texture)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
@@ -158,21 +174,37 @@ function makeFog(canvas: HTMLCanvasElement) {
   const u = (name: string) => gl.getUniformLocation(program,name)
   const bounds = u('bounds'), pointer = u('pointer'), clock = u('clock')
   const progress = u('loadAmount'), launch = u('impact'), pixel = u('pixel')
+  const contact = u('contact')
+  let w = 1, h = 1, cy = .5, unit = 1
   return {
-    resize(w:number,h:number,axis:number,radius:number) {
+    resize(width:number,height:number,axis:number,radius:number) {
+      w = width/radius
+      h = height/radius
+      cy = 1-axis/height
+      unit = w/canvas.width
       gl.viewport(0,0,canvas.width,canvas.height)
-      gl.uniform3f(bounds,w/radius,h/radius,1-axis/h)
-      gl.uniform1f(pixel,w/(canvas.width*radius))
+      gl.useProgram(program)
+      gl.uniform3f(bounds,w,h,cy)
+      gl.uniform1f(pixel,unit)
     },
-    draw(time:number,x:number,y:number,loaded:number,impact:number) {
+    draw(time:number,x:number,y:number,loaded:number,impact:number,touch:boolean,speed:number,mode:number) {
       if (gl.isContextLost()) return
+      const tx = touch ? w*x*.5 : 20, ty = touch ? h*((1+y)*.5-cy) : 20
+      gl.useProgram(program)
+      gl.bindBuffer(gl.ARRAY_BUFFER,triangle)
+      gl.enableVertexAttribArray(xy)
+      gl.vertexAttribPointer(xy,2,gl.FLOAT,false,0,0)
       gl.uniform1f(clock,time)
       gl.uniform2f(pointer,x,y)
+      gl.uniform4f(contact,tx,ty,speed,mode)
       gl.uniform1f(progress,loaded)
       gl.uniform1f(launch,impact)
       gl.drawArrays(gl.TRIANGLES,0,3)
+      gl.disableVertexAttribArray(xy)
+      orbit?.draw(w,h,cy,unit,time,x,y,tx,ty,loaded,mode,impact)
     },
     destroy() {
+      orbit?.destroy()
       gl.deleteTexture(texture)
       gl.deleteBuffer(triangle)
       gl.deleteProgram(program)
@@ -180,41 +212,95 @@ function makeFog(canvas: HTMLCanvasElement) {
   }
 }
 
+// Screen-space springs give each glyph its own inertia, even on touch. Read
+// layout only on resize. The actual aperture remains a full-resolution SVG.
+function typography(root: HTMLElement) {
+  const glyphs = Array.from(root.querySelectorAll<HTMLElement>('[data-glyph]')).map((el,i) =>
+    ({el,x:0,y:0,offset:0,velocity:0,k:165+8*i}))
+  let reach = 0, cap = 0
+  function resize() {
+    for (const glyph of glyphs) {
+      const box = glyph.el.getBoundingClientRect()
+      glyph.x = box.left+box.width/2
+      glyph.y = box.top+box.height/2
+      cap = box.height
+      reach = box.width*1.6
+    }
+  }
+  function reset() {
+    for (const g of glyphs) {
+      g.velocity = g.offset = 0
+      g.el.style.removeProperty('transform')
+      g.el.style.removeProperty('--echo')
+    }
+  }
+  function update(x:number,y:number,dt:number) {
+    if (!reach) return
+    for (const g of glyphs) {
+      const dx = (x-g.x)/reach, dy = (y-g.y)/cap
+      const force = Math.exp(-dx*dx*1.6-dy*dy*.32)
+      const goal = Math.sin(dy*1.84)*force*.32
+      if (force<.002 && Math.abs(g.velocity)+Math.abs(g.offset)<.002) {
+        if (g.el.style.transform) {
+          g.el.style.removeProperty('transform')
+          g.el.style.removeProperty('--echo')
+        }
+        continue
+      }
+      g.velocity += ((goal-g.offset)*g.k-g.velocity*14)*dt
+      g.offset += g.velocity*dt
+      g.el.style.transform = `translate3d(0,${(g.offset*cap).toFixed(2)}px,0) rotate(${(dx*force*9).toFixed(2)}deg) scaleY(${(1+.19*force).toFixed(3)})`
+      g.el.style.setProperty('--echo', (force*.94).toFixed(3))
+    }
+  }
+  return {resize,reset,update}
+}
+
 export function createSoundscape(canvas: HTMLCanvasElement, disc: HTMLDivElement) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const type = typography(canvas.parentElement!)
   const fog = makeFog(canvas)
-  if (!fog) return { progress() {}, launch() {}, destroy() {} }
-  let unavailable = false
+  let unavailable = !fog
   const start = performance.now()
-  let frame = 0, last = 0, leaving = 0
+  let frame = 0, last = 0, lastPaint = 0, leaving = 0
   let w = 0, h = 0, sparse = false
   let px = 0, py = 0, targetX = 0, targetY = 0
-  let progress = 0, goal = 0
-  let lastTick = 0, slow = 0
+  let progress = 0, goal = 0, mode = 0, targetMode = 0
+  let lastTick = 0, slow = 0, hover = false
 
   function resize() {
+    if (leaving) return
     const radius = disc.clientWidth/2
     const axis = disc.offsetTop + disc.offsetHeight/2
     w = canvas.clientWidth
     h = canvas.clientHeight
+    type.resize()
     if (!w || !h || !radius || unavailable || !fog) return
-    const res = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((sparse ? 470000 : 1460000)/(w*h)))
+    const res = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((sparse ? 480000 : 1480000)/(w*h)))
     canvas.width = Math.round(w*res)
     canvas.height = Math.round(h*res)
     fog.resize(w,h,axis,radius)
-    draw(performance.now())
+    draw(performance.now(),true)
   }
 
-  function draw(now: number) {
-    if (unavailable || !fog) return
+  function draw(now: number, force = false) {
     const rest = motion.matches
-    const damp = 1-Math.exp(-Math.min(.09,Math.max(0,(now-last)*.001))*5.8)
+    const dt = Math.min(.04,Math.max(0,(now-last)*.001))
+    const damp = 1-Math.exp(-dt*9.6)
     last = now
     px += (targetX-px)*damp
     py += (targetY-py)*damp
     progress += (goal-progress)*damp
-    const elapsed = leaving && !rest ? now-leaving : 0
-    fog.draw(rest ? 2 : (now-start)*.001,rest ? 0 : px,rest ? 0 : py,rest ? 1 : progress,clamp(elapsed/1180))
+    mode += (targetMode-mode)*damp
+    if (!leaving && !rest) type.update(hover ? (px+1)*w*.5 : -w, (1-py)*h*.5,dt)
+    if (!fog || unavailable) return
+    const lead = Math.min(1,Math.hypot(targetX-px,targetY-py)*4.)
+    const busy = leaving || lead>.08 || Math.abs(mode)>.05 || now-start<2600
+    if (!force && now-lastPaint < (sparse ? 39 : busy ? 16 : 30)) return
+    lastPaint = now
+    const elapsed = leaving && !rest ? Math.max(0,now-leaving) : 0
+    fog.draw(rest ? 2.8 : (now-start)*.001,rest ? 0 : px,rest ? 0 : py,rest ? 1 : progress,
+      clamp(elapsed/1320),hover && !rest && !leaving,rest ? 0 : lead,rest ? 0 : mode)
     if (!disc.dataset.rendered) disc.dataset.rendered = 'true'
   }
 
@@ -223,43 +309,51 @@ export function createSoundscape(canvas: HTMLCanvasElement, disc: HTMLDivElement
     if (lastTick && now-lastTick>26) slow++
     else slow = Math.max(0,slow-1)
     lastTick = now
-    if (slow>14 && !sparse) { sparse = true; resize() }
-    if (now-last >= (sparse ? 48 : 30) || leaving) draw(now)
-    frame = requestAnimationFrame(tick)
+    if (slow>14 && !sparse && !leaving) { sparse = true; resize() }
+    draw(now)
+    if (!leaving || now-leaving<1320) frame = requestAnimationFrame(tick)
   }
   function resume() {
     cancelAnimationFrame(frame)
     lastTick = 0
-    if (unavailable || document.hidden) return
-    if (motion.matches) draw(performance.now())
+    if (document.hidden) return
+    if (motion.matches) { type.reset(); draw(performance.now(),true) }
     else frame = requestAnimationFrame(tick)
   }
   function pointer(e: PointerEvent) {
     if (motion.matches || !w || !h || leaving) return
     targetX = (e.clientX/w)*2-1
     targetY = 1-(e.clientY/h)*2
+    hover = true
   }
-  function reset() { targetX = targetY = 0 }
+  function reset() { targetX = targetY = 0; hover = false }
+  function release(e: PointerEvent) { if (e.pointerType !== 'mouse') reset() }
   function lost() {
     unavailable = true
-    cancelAnimationFrame(frame)
     delete disc.dataset.rendered
   }
   resize()
   resume()
   window.addEventListener('resize',resize)
   window.addEventListener('pointermove',pointer)
+  window.addEventListener('pointerup',release)
+  window.addEventListener('pointercancel',reset)
   document.documentElement.addEventListener('pointerleave',reset)
   document.addEventListener('visibilitychange',resume)
   motion.addEventListener('change',resume)
   canvas.addEventListener('webglcontextlost',lost)
   return {
     progress(value:number) { goal = value },
-    launch() { leaving = performance.now(); reset() },
+    preview(value:number) { if (!leaving) targetMode = value },
+    launch() { leaving = performance.now(); reset(); type.reset(); targetMode = 0 },
     destroy() {
+      cancelAnimationFrame(frame)
+      type.reset()
       lost()
       window.removeEventListener('resize',resize)
       window.removeEventListener('pointermove',pointer)
+      window.removeEventListener('pointerup',release)
+      window.removeEventListener('pointercancel',reset)
       document.documentElement.removeEventListener('pointerleave',reset)
       document.removeEventListener('visibilitychange',resume)
       motion.removeEventListener('change',resume)

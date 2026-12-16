@@ -10,7 +10,7 @@ import { letters } from './chromeMark'
 import s from './IntroOverlay.module.css'
 
 const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v3-poster.webp']
-const MIN_SHOW = 1250
+const MIN_SHOW = 1650
 const MAX_WAIT = 4000
 type Lang = 'zh' | 'en'
 const T = {
@@ -67,12 +67,45 @@ function loadImages() {
   return Promise.all([...imgs, document.fonts?.ready ?? Promise.resolve()])
 }
 
-function Flight() {
+/** Use a real task count for accessibility. The displayed number eases
+ * toward the loaded fraction over the entrance, never finishing early. */
+function Counter({ count, ready, label }: { count: number; ready: boolean; label: string }) {
+  const digits = useRef<HTMLSpanElement>(null)
+  const dial = useRef<SVGCircleElement>(null)
+  const origin = useRef<number | null>(null)
+  const current = useRef(0)
+  useEffect(() => {
+    const number = digits.current, arc = dial.current
+    if (!number || !arc) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const start = performance.now()
+    if (origin.current === null) origin.current = start
+    const from = current.current
+    let frame = 0
+    function update(now: number) {
+      const t = Math.min(1, Math.max(0, (now - start) / 260))
+      const duration = Math.min(1, Math.max(0, (now - origin.current!) / (MIN_SHOW - 40)))
+      const target = count / 3 * 100
+      const eased = from + (target - from) * (1 - (1 - t) ** 3)
+      const value = ready ? 100 : reduced ? target : Math.min(99, eased, 100 * (1 - (1-duration)**1.65))
+      current.current = value
+      number!.textContent = String(Math.floor(value)).padStart(2,'0')
+      arc!.style.strokeDashoffset = String(100 - value)
+      if (!ready && !reduced && (t < 1 || duration < 1)) frame = requestAnimationFrame(update)
+    }
+    update(start)
+    return () => cancelAnimationFrame(frame)
+  }, [count, ready])
   return (
-    <svg width="54" height="16" viewBox="0 0 54 16" fill="none" aria-hidden="true">
-      <path d="M1 8H18M37 8H53" stroke="currentColor" strokeDasharray="1 4" strokeLinecap="round" />
-      <path d="M34 8c0-1-1-1.4-2.5-1.4H29l-4.2-5h-1.7l2.2 5-3 .4-1.6-1.7h-1l.7 2.7-.7 2.7h1L22.3 9l3 .4-2.2 5h1.7l4.2-5h2.5C33 9.4 34 9 34 8Z" fill="currentColor" />
-    </svg>
+    <div className={s.counter} role="progressbar" aria-hidden={ready} aria-label={label}
+      aria-valuemin={0} aria-valuemax={3} aria-valuenow={count}>
+      <svg className={s.dial} viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="97" pathLength="180" strokeDasharray=".24 .76" />
+        <circle ref={dial} cx="100" cy="100" r="97" pathLength="100" strokeDasharray="100" strokeDashoffset="100" />
+      </svg>
+      <div className={s.digits}><span ref={digits}>00</span><sup>%</sup></div>
+      <span className={s.loadLabel}>{label}</span>
+    </div>
   )
 }
 
@@ -80,23 +113,35 @@ function Signature() {
   return (
     <h1 id="jk-intro-title" className={s.name}>
       <span className={s.sr}>Jkeroro</span>
-      {['upper','lower'].map(half => (
-        <svg key={half} className={half === 'upper' ? s.upper : s.lower}
-          aria-hidden="true" viewBox="0 0 880 88" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id={`jk-silver-${half}`} x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="#fff" />
-              <stop offset=".52" stopColor="#f5f5f5" />
-              <stop offset=".85" stopColor="#c4c4c4" />
-              <stop offset="1" stopColor="#fdfdfd" />
-            </linearGradient>
-          </defs>
-          <g fill={`url(#jk-silver-${half})`} fillRule="evenodd">
-            {letters.map(({x,path}) => <path key={x} transform={`translate(${x} 0)`} d={path} />)}
-          </g>
-        </svg>
+      {letters.map(({x,path},i) => (
+        <span key={x} data-glyph="" className={s.glyph} aria-hidden="true"
+          style={{ left: (100*x/880)+'%', '--i': i } as React.CSSProperties}>
+          <span className={s.roll}>
+            <svg viewBox="0 0 116 88" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id={`jk-foil-${i}`} x1=".1" y1="0" x2=".19" y2="1">
+                  <stop stopColor="#fff" />
+                  <stop offset=".48" stopColor="#f7f7f7" />
+                  <stop offset=".82" stopColor="#bcbcbc" />
+                  <stop offset="1" stopColor="#fff" />
+                </linearGradient>
+              </defs>
+              <path className={s.echo} d={path} fill="none" stroke="white" strokeWidth=".75" />
+              <path className={s.face} d={path} fillRule="evenodd" fill={`url(#jk-foil-${i})`}
+                stroke="white" strokeWidth=".75" />
+            </svg>
+          </span>
+        </span>
       ))}
     </h1>
+  )
+}
+
+function Label({ text }: { text: string }) {
+  return (
+    <span className={s.label}>
+      <span>{text}</span><span aria-hidden="true">{text}</span>
+    </span>
   )
 }
 
@@ -126,19 +171,26 @@ export default function IntroOverlay() {
   }, [])
 
   useEffect(() => {
-    if (revealing || gone) return
+    if (gone) return
     const home = document.getElementById('jk-home')
     const html = document.documentElement
     const prevOverflow = html.style.overflow
     const wasInert = home?.inert
     html.style.overflow = 'hidden'
     home?.setAttribute('inert','')
-    home?.classList.add(s.covered)
     return () => {
-      home?.classList.remove(s.covered)
       html.style.overflow = prevOverflow
       if (!wasInert) home?.removeAttribute('inert')
     }
+  }, [gone])
+
+  // Reveal the home underneath the transition, but keep focus and scrolling
+  // locked until the iris has cleared the viewport.
+  useEffect(() => {
+    if (revealing || gone) return
+    const home = document.getElementById('jk-home')
+    home?.classList.add(s.covered)
+    return () => { home?.classList.remove(s.covered) }
   }, [revealing, gone])
 
   useEffect(() => {
@@ -147,7 +199,7 @@ export default function IntroOverlay() {
     return () => { fx.current?.destroy(); fx.current = null }
   }, [gone])
 
-  useEffect(() => { fx.current?.progress(loaded/3) }, [loaded])
+  useEffect(() => { fx.current?.progress(ready ? 1 : loaded/3) }, [loaded,ready])
 
   // Music metadata, image/font decoding and the silent Muse video settle independently.
   useEffect(() => {
@@ -215,8 +267,8 @@ export default function IntroOverlay() {
     const reveal = setTimeout(() => {
       setRevealing(true)
       setIntroPhase('done')
-    },reduced ? 0 : 630)
-    const finish = setTimeout(() => setGone(true),reduced ? 200 : 1460)
+    },reduced ? 0 : 800)
+    const finish = setTimeout(() => setGone(true),reduced ? 200 : 1640)
     return () => { clearTimeout(reveal); clearTimeout(finish) }
   }, [launched])
 
@@ -246,6 +298,7 @@ export default function IntroOverlay() {
     // A pointer click on the language switch shouldn't consume the next Enter.
     if (event.detail > 0) event.currentTarget.blur()
   }
+  const preview = (value: number) => fx.current?.preview(value)
   const root = [s.root,ready && s.ready,launched && s.launched,revealing && s.revealing].filter(Boolean).join(' ')
   return (
     <div className={root} role="dialog" aria-modal="true" aria-labelledby="jk-intro-title"
@@ -264,34 +317,39 @@ export default function IntroOverlay() {
           <span className={lang==='en' ? s.active : ''}>EN</span><i /><span className={lang==='zh' ? s.active : ''}>中</span>
         </button>
       </div>
+      <Counter count={loaded} ready={ready} label={t.loading} />
       <Signature />
-      <div className={s.route}>CN <Flight /> HK <Flight /> US</div>
+      <div className={s.route}>
+        <span>CN</span><i aria-hidden="true" /><span>HK</span><i aria-hidden="true" /><span>US</span>
+      </div>
       <div className={s.copy}>
-        <div className={s.actions}>
-          {!ready ? (
-            <div className={s.loader} role="progressbar" aria-label={t.loading} aria-valuemin={0} aria-valuemax={3} aria-valuenow={loaded}>
-              <span>{t.loading}</span>
-              <div><i style={{transform: `scaleX(${loaded/3})`}} /></div>
-              <span>{Math.round(loaded*100/3)}%</span>
-            </div>
-          ) : (
-            <div className={s.buttons}>
-              <button ref={music} type="button" className={sound ? s.primary : ''} onClick={() => enter(true)}>
-                <span className={s.eq} aria-hidden="true"><i /><i /><i /><i /><i /></span>{t.music}
-              </button>
-              <button ref={muted} type="button" className={!sound ? s.primary : ''} onClick={() => enter(false)}>
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="1.85" strokeLinejoin="round" strokeLinecap="round">
+        {ready && (
+          <div className={s.buttons}>
+            <button ref={music} type="button" className={sound ? s.primary : ''}
+              onPointerEnter={() => preview(1)} onPointerLeave={() => preview(0)}
+              onFocus={() => preview(1)} onBlur={() => preview(0)}
+              onClick={() => enter(true)}>
+              <span className={s.icon} aria-hidden="true"><span className={s.eq}><i /><i /><i /><i /><i /></span></span>
+              <Label text={t.music} />
+            </button>
+            <button ref={muted} type="button" className={!sound ? s.primary : ''}
+              onPointerEnter={() => preview(-1)} onPointerLeave={() => preview(0)}
+              onFocus={() => preview(-1)} onBlur={() => preview(0)}
+              onClick={() => enter(false)}>
+              <span className={s.icon} aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="1.65" strokeLinejoin="round" strokeLinecap="round">
                   <path d="M11 4 5.5 9H2.7v6h2.8l5.5 5V4ZM16 9.5l5 5m0-5-5 5" />
-                </svg>{t.muted}
-              </button>
-            </div>
-          )}
-        </div>
+                </svg>
+              </span>
+              <Label text={t.muted} />
+            </button>
+          </div>
+        )}
         {ready && slowTrack && sound && <p className={s.late} role="status">{t.late}</p>}
       </div>
       {ready && <div className={s.keys}><kbd>↵</kbd>{t.enter}<kbd>M</kbd>{t.choose}</div>}
-      <div className={s.slit} aria-hidden="true" />
+      <div className={s.veil} aria-hidden="true" />
     </div>
   )
 }

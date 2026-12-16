@@ -1,5 +1,4 @@
-// JKERORO, drawn on an 88-unit cap height. Shared geometry keeps the two
-// halves of the word aligned when the entrance opens along the horizontal cut.
+// JKERORO. The first O’s counter is centred at (556, 44) for the camera move.
 const j = 'M19 0H101V54Q101 88 66 88H34Q0 88 0 56V50H20V55Q20 70 36 70H64Q81 70 81 53V18H1Z'
 const k = 'M0 0H20V35H37L76 0H104L56 43L106 88H77L37 53H20V88H0Z'
 const e = 'M0 0H98L80 18H0Z M0 35H84V52H20V70H98V88H0Z'
