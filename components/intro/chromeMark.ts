@@ -40,20 +40,20 @@ void main() {
   n = normalize(n);
   vec3 r = reflect(-v, n);
   float h = r.y + .29*r.x + .12*r.x*r.x + light;
-  vec3 ice = vec3(.54,.76,1.);
-  vec3 metal = vec3(.073,.091,.13) + ice*.13*(.5+.5*r.y);
-  metal += vec3(.64,.68,.72) * smoothstep(.04,.33,h);
-  metal += vec3(.36) * strip(h-.31,.014,.16);
-  metal += ice*.46 * strip(h-.055,.007,.055);
-  metal += vec3(.91,.95,1.) * strip(h+.20,.018,.17);
-  metal += ice*.42 * strip(h+.38,.0,.10);
-  metal += ice*.83 * strip(h+.72,.06,.22);
-  metal += vec3(.95,.97,1.) * strip(r.x-.41*r.y-.78,.015,.16);
-  metal += vec3(.87,.94,1.) * strip(r.x+.25*r.y+.69,.012,.06);
+  // One luminance channel for the mirror, edge highlights and reflected light.
+  float metal = .048 + .12*(.5+.5*r.y);
+  metal += .73 * smoothstep(.035,.33,h);
+  metal += .34 * strip(h-.31,.014,.145);
+  metal += .37 * strip(h-.055,.007,.05);
+  metal += .94 * strip(h+.20,.018,.165);
+  metal += .4 * strip(h+.38,.0,.10);
+  metal += .72 * strip(h+.72,.06,.22);
+  metal += .98 * strip(r.x-.41*r.y-.78,.015,.16);
+  metal += .9 * strip(r.x+.25*r.y+.69,.012,.06);
   metal *= .70 + .30 * abs(n.z);
-  metal += vec3(.28,.34,.4) * pow(max(0.,1.-abs(dot(n,v))), 3.);
+  metal += .38 * pow(max(0.,1.-abs(dot(n,v))), 3.);
   metal += .023 * (fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))-.5);
-  gl_FragColor = vec4(metal,1.);
+  gl_FragColor = vec4(vec3(metal),1.);
 }`
 
 // Each straight edge sweeps a quarter circle onto the face. Adjacent strips

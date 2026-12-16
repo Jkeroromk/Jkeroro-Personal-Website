@@ -1,4 +1,8 @@
-/* Everything is aligned to the centre of the monogram, including the exit mask. */
+/* Hide home content without interrupting the smoke or the site's white cursor. */
+.covered { visibility: hidden; }
+.covered [data-jk-smoke], .covered :global(.cursor) { visibility: visible; }
+.covered [data-jk-smoke] { filter: grayscale(1); }
+
 .root {
   --axis: 38%;
   --size: min(37svh, 59vw, 510px);
@@ -10,18 +14,24 @@
   z-index: 9999;
   overflow: hidden;
   color-scheme: dark;
-  color: #f7faff;
+  color: #fff;
   font: 400 1rem/1.4 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
   background:
-    radial-gradient(ellipse 31% 38% at 50% var(--axis), #16294780, transparent 90%),
-    radial-gradient(ellipse 51% 46% at 100% 40%, #08244866, transparent 92%),
-    radial-gradient(ellipse 51% 46% at 0% 39%, #101c436e, transparent 95%),
-    #02050b;
+    radial-gradient(ellipse 42% 60% at 50% 64%, #000c, transparent),
+    linear-gradient(#0009, #0003 37%, #0005 68%, #000a);
 }
+.root::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #000;
+  transition: opacity .85s ease-out;
+}
+.ready::before { opacity: 0; }
 .root button { appearance: none; font-family: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; touch-action: manipulation; }
-.root button:focus-visible { outline: 2px solid #94dbff; outline-offset: 5px; }
+.root button:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
 .preload, .preload video { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
-.wave { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.smoke { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; }
 .emblem {
   position: absolute;
   pointer-events: none;
@@ -36,7 +46,7 @@
 .flat {
   position: absolute;
   inset: 11%;
-  background: linear-gradient(163deg,#fff 6%,#849ab3 34%,#192b4a 40%,#eaf8ff 52%,#495876 62%,#d6e8fa 89%);
+  background: linear-gradient(163deg,#fff 6%,#aaa 34%,#222 40%,#fafafa 52%,#555 62%,#eee 89%);
   mask: url('/jk-logo.svg') center/contain no-repeat;
 }
 .metal[data-rendered] { visibility: visible; }
@@ -57,21 +67,21 @@
 }
 .route {
   gap: 7px;
-  color: #c7d0e1;
+  color: #ddd;
   font: 500 .8125rem/1 var(--mono);
   letter-spacing: .12em;
 }
-.route svg { color: #8c9ab4; }
+.route svg { color: #aaa; }
 .root .lang {
   min-height: 44px;
   gap: 11px;
   font-size: .875rem;
   font-weight: 500;
-  color: #8692a8;
+  color: #999;
   transition: color .18s;
 }
-.lang svg { color: #d4ddec; width: 18px; height: 18px; }
-.lang i { height: 12px; width: 1px; background: #526077; }
+.lang svg { color: #ddd; width: 18px; height: 18px; }
+.lang i { height: 12px; width: 1px; background: #666; }
 .lang .active, .root .lang:hover { color: #fff; }
 .copy {
   position: absolute;
@@ -87,25 +97,25 @@
   letter-spacing: .26em;
   padding-left: .26em;
   text-transform: uppercase;
-  color: #f6f9ff;
-  text-shadow: 0 2px 20px #a1c9ff26;
+  color: #fff;
+  text-shadow: 0 2px 20px #ffffff26;
 }
-.copy p { margin: clamp(9px,1.5svh,24px) 0 0; color: #b0bccf; letter-spacing: .035em; font-size: clamp(1rem,1.96svh,1.25rem); }
+.copy p { margin: clamp(9px,1.5svh,24px) 0 0; color: #ccc; letter-spacing: .035em; font-size: clamp(1rem,1.96svh,1.25rem); }
 .root:lang(zh) .copy p { letter-spacing: .2em; text-indent: .2em; }
 .actions { margin-top: clamp(26px,5.25svh,78px); min-height: 52px; display: grid; place-items: center; }
-.loader { gap: 18px; color: #bac8e0; font: .875rem/1 var(--mono); }
-.loader div { width: min(42vw,200px); height: 2px; background: #202c40; }
-.loader i { display: block; width: 100%; height: 100%; background: #d6edff; box-shadow: 0 0 10px #69bfff; transform-origin: left; transition: transform .38s ease-out; }
+.loader { gap: 18px; color: #ddd; font: .875rem/1 var(--mono); }
+.loader div { width: min(42vw,200px); height: 2px; background: #333; }
+.loader i { display: block; width: 100%; height: 100%; background: #fff; box-shadow: 0 0 10px #eee; transform-origin: left; transition: transform .38s ease-out; }
 .loader span { width: 4ch; }
 .buttons { gap: 14px; animation: appear .42s both; }
 .buttons button {
   height: clamp(52px,6.3svh,62px);
   gap: 11px;
   padding: 0 28px;
-  background: #0d1421b3;
-  border: 1px solid #455064;
+  background: #111111bf;
+  border: 1px solid #666;
   border-radius: 100px;
-  color: #eef4ff;
+  color: #fff;
   font-size: 1rem;
   font-weight: 500;
   white-space: nowrap;
@@ -113,13 +123,13 @@
 }
 .buttons button.primary {
   border-color: #fff;
-  background: #f2f7ff;
-  color: #060b15;
-  box-shadow: inset 0 -2px 6px #9cc9ff4a, 0 0 31px #81baff25;
+  background: #f8f8f8;
+  color: #060606;
+  box-shadow: inset 0 -2px 6px #8888884a, 0 0 31px #ffffff25;
 }
 .buttons button svg { width: 20px; height: 20px; }
 @media (hover:hover) {
-  .buttons button:hover { transform: translateY(-3px); border-color: #bbdbff; box-shadow: 0 4px 34px #6dbeff40; }
+  .buttons button:hover { transform: translateY(-3px); border-color: #eee; box-shadow: 0 4px 34px #ffffff40; }
   .buttons button.primary:hover { background: #fff; }
 }
 .buttons button:active { transform: scale(.956); }
@@ -137,10 +147,10 @@
   right: 0;
   gap: 9px;
   font-size: .8125rem;
-  color: #93a1b7;
+  color: #aaa;
   animation: appear .75s both;
 }
-.keys kbd { padding: 4px 6px; border: 1px solid #303b4c; border-radius: 5px; font: .75rem/1 var(--mono); color: #b1becf; }
+.keys kbd { padding: 4px 6px; border: 1px solid #444; border-radius: 5px; font: .75rem/1 var(--mono); color: #ccc; }
 .keys kbd + kbd { margin-left: 15px; }
 .flash {
   position: absolute;
@@ -150,13 +160,13 @@
   height: 2px;
   opacity: 0;
   background: #fff;
-  box-shadow: 0 0 8px 2px #fff, 0 0 46px 12px #8cbfff, 0 0 100px 12px #3686ff;
+  box-shadow: 0 0 8px 2px #fff, 0 0 46px 12px #eee, 0 0 100px 12px #888;
 }
 .launched { pointer-events: none; }
 .launched .top, .launched .copy, .launched .keys { animation: clear .22s ease-in both; }
 .launched .emblem { animation: strike .66s both; }
 .launched .flash { animation: glint .66s both; }
-.revealing { animation: split .71s cubic-bezier(.35,.02,.15,1) both; }
+.revealing { animation: dissipate .71s ease-out both; }
 @keyframes land { from { opacity: 0; transform: scale(.48); } to { opacity: 1; transform: none; } }
 @keyframes appear { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes play { from { transform: scaleY(.48); } to { transform: scaleY(1.07); } }
@@ -172,9 +182,10 @@
   76%, 86% { opacity: .88; transform: scaleX(1); }
   100% { opacity: 0; }
 }
-@keyframes split {
-  from { clip-path: polygon(0 0,100% 0,100% var(--axis),0 var(--axis),0 var(--axis),100% var(--axis),100% 100%,0 100%); }
-  to { clip-path: polygon(0 0,100% 0,100% 0,0 0,0 100%,100% 100%,100% 100%,0 100%); }
+@keyframes dissipate {
+  from { opacity: 1; }
+  36% { opacity: .82; }
+  to { opacity: 0; }
 }
 @media (pointer: coarse), (max-height: 630px) { .keys { display:none; } }
 @media (max-width: 600px) {

@@ -108,7 +108,9 @@ export default function IntroOverlay() {
     const wasInert = home?.inert
     html.style.overflow = 'hidden'
     home?.setAttribute('inert','')
+    home?.classList.add(s.covered)
     return () => {
+      home?.classList.remove(s.covered)
       html.style.overflow = prevOverflow
       if (!wasInert) home?.removeAttribute('inert')
     }
@@ -177,7 +179,7 @@ export default function IntroOverlay() {
     if (!ready || entered.current) return
     entered.current = true
     writeStorage('local', AUDIO_PERMISSION_KEY, play ? 'allowed' : 'declined')
-    // Keep play() in the user gesture. The home choreography starts at the split.
+    // Keep play() in the user gesture. The home choreography starts at the burst.
     emitIntroEnter(play,false)
     fx.current?.launch()
     setLaunched(true)
@@ -220,14 +222,14 @@ export default function IntroOverlay() {
     // A pointer click on the language switch shouldn't consume the next Enter.
     if (event.detail > 0) event.currentTarget.blur()
   }
-  const root = [s.root,launched && s.launched,revealing && s.revealing].filter(Boolean).join(' ')
+  const root = [s.root,ready && s.ready,launched && s.launched,revealing && s.revealing].filter(Boolean).join(' ')
   return (
     <div className={root} role="dialog" aria-modal="true" aria-labelledby="jk-intro-title"
       lang={lang === 'zh' ? 'zh-CN' : 'en'} inert={launched}>
       <div className={s.preload} aria-hidden="true" inert>
         <video ref={idle} src="/jkeroro-avatar/avatar-idle.mp4" muted playsInline preload="auto" />
       </div>
-      <canvas className={s.wave} ref={scene} aria-hidden="true" />
+      <canvas className={s.smoke} ref={scene} aria-hidden="true" />
       <div className={s.emblem} aria-hidden="true">
         <canvas className={s.metal} ref={logo} />
         <div className={s.flat} />
@@ -266,7 +268,7 @@ export default function IntroOverlay() {
         </div>
         {ready && slowTrack && sound && <p className={s.late} role="status">{t.late}</p>}
       </div>
-      {ready && <div className={s.keys}><kbd>Enter</kbd>{t.enter}<kbd>M</kbd>{t.choose}</div>}
+      {ready && <div className={s.keys}><kbd>↵</kbd>{t.enter}<kbd>M</kbd>{t.choose}</div>}
       <div className={s.flash} aria-hidden="true" />
     </div>
   )
