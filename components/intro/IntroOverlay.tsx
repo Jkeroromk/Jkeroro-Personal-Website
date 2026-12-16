@@ -111,26 +111,15 @@ function Counter({ count, ready, label }: { count: number; ready: boolean; label
 
 function Signature() {
   return (
-    <h1 id="jk-intro-title" className={s.name}>
-      <span className={s.sr}>Jkeroro</span>
-      {letters.map(({x,path},i) => (
-        <span key={x} data-glyph="" className={s.glyph} aria-hidden="true"
-          style={{ left: (100*x/880)+'%', '--i': i } as React.CSSProperties}>
+    <h1 id="jk-intro-title" className={s.name} aria-label={letters}>
+      {letters.split('').map((ch,i) => (
+        <span key={i} data-glyph="" className={s.glyph} aria-hidden="true"
+          style={{ '--i': i } as React.CSSProperties}>
           <span className={s.roll}>
-            <svg viewBox="0 0 116 88" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id={`jk-foil-${i}`} x1=".1" y1="0" x2=".19" y2="1">
-                  <stop stopColor="#fff" />
-                  <stop offset=".48" stopColor="#f7f7f7" />
-                  <stop offset=".82" stopColor="#bcbcbc" />
-                  <stop offset="1" stopColor="#fff" />
-                </linearGradient>
-              </defs>
-              <path className={s.echo} d={path} fill="none" stroke="white" strokeWidth=".75" />
-              <path className={s.face} d={path} fillRule="evenodd" fill={`url(#jk-foil-${i})`}
-                stroke="white" strokeWidth=".75" />
-            </svg>
+            <span className={s.echo}>{ch}</span>
+            <span className={s.face}>{ch}</span>
           </span>
+          {i === letters.indexOf('o') && <i data-aperture="" className={s.aperture} />}
         </span>
       ))}
     </h1>
@@ -139,8 +128,8 @@ function Signature() {
 
 function Label({ text }: { text: string }) {
   return (
-    <span className={s.label}>
-      <span>{text}</span><span aria-hidden="true">{text}</span>
+    <span className={s.label} data-label={text}>
+      <span>{text}</span>
     </span>
   )
 }
@@ -325,14 +314,14 @@ export default function IntroOverlay() {
       <div className={s.copy}>
         {ready && (
           <div className={s.buttons}>
-            <button ref={music} type="button" className={sound ? s.primary : ''}
+            <button ref={music} type="button" aria-label={t.music} className={sound ? s.primary : ''}
               onPointerEnter={() => preview(1)} onPointerLeave={() => preview(0)}
               onFocus={() => preview(1)} onBlur={() => preview(0)}
               onClick={() => enter(true)}>
               <span className={s.icon} aria-hidden="true"><span className={s.eq}><i /><i /><i /><i /><i /></span></span>
               <Label text={t.music} />
             </button>
-            <button ref={muted} type="button" className={!sound ? s.primary : ''}
+            <button ref={muted} type="button" aria-label={t.muted} className={!sound ? s.primary : ''}
               onPointerEnter={() => preview(-1)} onPointerLeave={() => preview(0)}
               onFocus={() => preview(-1)} onBlur={() => preview(0)}
               onClick={() => enter(false)}>

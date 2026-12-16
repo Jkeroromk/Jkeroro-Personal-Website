@@ -1,3 +1,4 @@
+import { typography } from './chromeMark'
 import { makeOrbit } from './orbit'
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
@@ -212,50 +213,6 @@ function makeFog(canvas: HTMLCanvasElement) {
   }
 }
 
-// Screen-space springs give each glyph its own inertia, even on touch. Read
-// layout only on resize. The actual aperture remains a full-resolution SVG.
-function typography(root: HTMLElement) {
-  const glyphs = Array.from(root.querySelectorAll<HTMLElement>('[data-glyph]')).map((el,i) =>
-    ({el,x:0,y:0,offset:0,velocity:0,k:165+8*i}))
-  let reach = 0, cap = 0
-  function resize() {
-    for (const glyph of glyphs) {
-      const box = glyph.el.getBoundingClientRect()
-      glyph.x = box.left+box.width/2
-      glyph.y = box.top+box.height/2
-      cap = box.height
-      reach = box.width*1.6
-    }
-  }
-  function reset() {
-    for (const g of glyphs) {
-      g.velocity = g.offset = 0
-      g.el.style.removeProperty('transform')
-      g.el.style.removeProperty('--echo')
-    }
-  }
-  function update(x:number,y:number,dt:number) {
-    if (!reach) return
-    for (const g of glyphs) {
-      const dx = (x-g.x)/reach, dy = (y-g.y)/cap
-      const force = Math.exp(-dx*dx*1.6-dy*dy*.32)
-      const goal = Math.sin(dy*1.84)*force*.32
-      if (force<.002 && Math.abs(g.velocity)+Math.abs(g.offset)<.002) {
-        if (g.el.style.transform) {
-          g.el.style.removeProperty('transform')
-          g.el.style.removeProperty('--echo')
-        }
-        continue
-      }
-      g.velocity += ((goal-g.offset)*g.k-g.velocity*14)*dt
-      g.offset += g.velocity*dt
-      g.el.style.transform = `translate3d(0,${(g.offset*cap).toFixed(2)}px,0) rotate(${(dx*force*9).toFixed(2)}deg) scaleY(${(1+.19*force).toFixed(3)})`
-      g.el.style.setProperty('--echo', (force*.94).toFixed(3))
-    }
-  }
-  return {resize,reset,update}
-}
-
 export function createSoundscape(canvas: HTMLCanvasElement, disc: HTMLDivElement) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const type = typography(canvas.parentElement!)
@@ -333,6 +290,12 @@ export function createSoundscape(canvas: HTMLCanvasElement, disc: HTMLDivElement
     delete disc.dataset.rendered
   }
   resize()
+  // Offset measurements change when the brand font finishes loading.
+  const observer = new ResizeObserver(() => {
+    if (!leaving) type.resize()
+  })
+  const title = canvas.parentElement?.querySelector('#jk-intro-title')
+  if (title) observer.observe(title)
   resume()
   window.addEventListener('resize',resize)
   window.addEventListener('pointermove',pointer)
@@ -348,6 +311,7 @@ export function createSoundscape(canvas: HTMLCanvasElement, disc: HTMLDivElement
     launch() { leaving = performance.now(); reset(); type.reset(); targetMode = 0 },
     destroy() {
       cancelAnimationFrame(frame)
+      observer.disconnect()
       type.reset()
       lost()
       window.removeEventListener('resize',resize)

@@ -6,11 +6,9 @@
 .root {
   --axis: 43%;
   --size: min(52svh, 71vw, 1060px);
-  --width: min(66vw, 114svh, 1720px);
-  --cap: calc(var(--width) * .105);
+  --name-size: clamp(2.125rem, min(10.75vw,8.4svh), 4.25rem);
   --edge: clamp(22px, 4vw, 88px);
   --foot: calc(clamp(20px, 5svh, 64px) + env(safe-area-inset-bottom,0px));
-  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   position: fixed;
   inset: 0;
   isolation: isolate;
@@ -19,7 +17,9 @@
   overflow: hidden;
   color-scheme: dark;
   color: #fff;
-  font: 400 1rem/1.4 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: inherit;
+  font-weight: 400;
+  line-height: 1.4;
   background: linear-gradient(#000a, #0005 35%, #0008 64%, #000d);
 }
 .root::before {
@@ -42,7 +42,7 @@
   touch-action: manipulation;
 }
 .root button:focus-visible { outline: 2px solid #fff; outline-offset: 6px; }
-.sr, .preload, .preload video {
+.preload, .preload video {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -92,7 +92,7 @@
   align-items: center;
   justify-content: center;
 }
-.root .lang { min-height: 44px; font: 500 .875rem/1 var(--mono); color: #939393; gap: 11px; }
+.root .lang { min-height: 44px; font-size: .8125rem; font-weight: 500; color: #939393; gap: 11px; }
 .lang svg { color: #ddd; width: 17px; height: 17px; margin-right: 2px; }
 .lang i { height: 12px; width: 1px; background: #555; transform: skew(-18deg); }
 .lang .active, .root .lang:hover { color: #fff; }
@@ -109,7 +109,6 @@
   place-items: center;
   color: #fff;
   pointer-events: none;
-  font-family: var(--font-brand), Arial, sans-serif;
 }
 .dial {
   position: absolute;
@@ -126,50 +125,69 @@
   align-items: flex-start;
   line-height: .92;
   font-weight: 700;
-  font-size: calc(var(--size)*.285);
-  letter-spacing: -.07em;
+  font-family: var(--font-brand), sans-serif;
+  font-size: clamp(2rem,min(10vw,8svh),4.125rem);
+  letter-spacing: -.018em;
   font-variant-numeric: tabular-nums;
   animation: countIn .54s cubic-bezier(.2,.7,.14,1) both;
 }
-.digits sup { top: 0; font: 400 .21em/1.1 var(--mono); letter-spacing: 0; margin: .42em 0 0 .37em; }
+.digits sup { top: 0; font-size: .34em; line-height: 1.1; font-weight: 700; letter-spacing: 0; margin: .42em 0 0 .37em; }
 .loadLabel {
   position: absolute;
-  top: 69%;
-  font: 500 12px/1 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: .25em;
+  top: 64%;
+  font-size: .8125rem;
+  font-weight: 500;
+  color: #d5d5d5;
+  letter-spacing: .025em;
 }
 .ready .counter { animation: sink .48s cubic-bezier(.64,0,.4,1) both; }
 .name {
   position: absolute;
   top: var(--axis);
   left: 50%;
-  width: var(--width);
-  height: var(--cap);
-  margin: calc(var(--cap) / -2) 0 0 calc(var(--width) / -2);
+  display: flex;
+  width: max-content;
+  margin: 0;
+  translate: -50% -50%;
+  font-family: var(--font-brand), sans-serif;
+  font-size: var(--name-size);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.025em;
+  text-shadow: 0 .035em .24em #000b;
   pointer-events: none;
-  /* The central aperture is the first O, centred at x=556 of 880. */
-  transform-origin: 63.181818% 50%;
+  --cx: 64%;
+  --cy: 59%;
+  --pan: translate(calc(50% - var(--cx)),calc(50% - var(--cy)));
+  transform-origin: var(--cx) var(--cy);
 }
 .glyph {
-  position: absolute;
-  top: 0;
-  width: 13.181818%;
-  height: 100%;
+  position: relative;
+  display: block;
+  height: 1em;
   perspective: 460px;
+  white-space: nowrap;
 }
+.aperture { display: inline-block; width: 0; height: 1ex; vertical-align: baseline; }
 .roll {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  display: inline-block;
   opacity: 0;
   transform-origin: 50% 100%;
 }
 .ready .roll {
   animation: rollIn .95s cubic-bezier(.16,.86,.22,1) calc(.15s + .056s*var(--i)) both;
 }
-.roll svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.face { fill-opacity: calc(1 - var(--echo,0)*.89); }
-.echo { opacity: calc(var(--echo,0)*.64); transform: translateY(-17%); }
+.face { opacity: calc(1 - var(--echo,0)*.62); }
+.echo {
+  position: absolute;
+  inset: 0;
+  opacity: calc(var(--echo,0)*.55);
+  transform: translateY(-17%);
+  color: transparent;
+  -webkit-text-stroke: .014em #fff;
+  text-shadow: none;
+}
 .ready .echo {
   animation: outline .96s cubic-bezier(.2,.75,.26,.99) calc(.17s + .056s*var(--i)) both,
     echoSweep 7.4s linear calc(1.2s + .075s*var(--i)) infinite;
@@ -178,7 +196,7 @@
   gleam 7.4s linear calc(1.2s + .075s*var(--i)) infinite; }
 .launched .roll { opacity: 1; animation: none; }
 .launched .echo { opacity: 0; animation: none; }
-.launched .face { fill-opacity: 1; animation: none; }
+.launched .face { opacity: 1; animation: none; }
 .launched .name { animation: through .99s both; }
 
 /* No audio starts on hover. Only the orbital surface and type respond. */
@@ -190,16 +208,16 @@
   transform: translateY(-50%);
   text-align: center;
 }
-.buttons { gap: clamp(28px,5vw,100px); animation: appear .65s .36s both; }
+.buttons { gap: clamp(28px,4vw,64px); animation: appear .65s .36s both; }
 .buttons button {
-  --round: clamp(40px, 5.6svh, 60px);
+  --round: clamp(34px, 4.9svh, 40px);
   position: relative;
   min-height: 58px;
   padding: 7px 1px 13px;
-  gap: 13px;
+  gap: 10px;
   color: #ddd;
-  font-size: clamp(16px, 2svh, 21px);
-  letter-spacing: .012em;
+  font-size: .875rem;
+  letter-spacing: 0;
   font-weight: 500;
   white-space: nowrap;
   text-shadow: 0 1px 6px #000;
@@ -230,11 +248,11 @@
   transition: transform .5s cubic-bezier(.2,.8,.2,1), background-color .32s, color .32s, border-color .32s;
 }
 .label { display: grid; overflow: hidden; line-height: 1.4; }
-.label span {
+.label span, .label::after {
   grid-area: 1/1;
   transition: transform .48s cubic-bezier(.22,.9,.18,1);
 }
-.label span:last-child { transform: translateY(108%); }
+.label::after { content: attr(data-label); transform: translateY(108%); }
 .buttons .primary { color: #fff; }
 .primary .icon, .buttons button:focus-visible .icon {
   color: #080808;
@@ -252,7 +270,7 @@
   .buttons button:hover .icon { transform: scale(1.12); border-color: white; background: #fff; color: #090909; }
   .buttons button:hover::after { transform: scaleX(1); transform-origin: 0 0; }
   .buttons button:hover .label span:first-child { transform: translateY(-108%); }
-  .buttons button:hover .label span:last-child { transform: none; }
+  .buttons button:hover .label::after { transform: none; }
 }
 .buttons button:active { transform: scale(.97); }
 .eq { gap: 2px; height: 20px; width: 20px; }
@@ -274,12 +292,13 @@
 .route, .keys {
   position: absolute;
   bottom: var(--foot);
-  font: 400 clamp(.75rem,1.45svh,.9375rem)/1.35 var(--mono);
+  font-size: .75rem;
+  font-weight: 500;
   color: #ccc;
   min-height: 24px;
   animation: appear .7s both;
 }
-.route { left: calc(var(--edge) + env(safe-area-inset-left,0px)); gap: 10px; letter-spacing: .09em; }
+.route { left: calc(var(--edge) + env(safe-area-inset-left,0px)); gap: 9px; letter-spacing: .025em; font-size: .8125rem; font-weight: 600; }
 .route i {
   position: relative;
   width: clamp(28px,3.1vw,66px);
@@ -300,7 +319,7 @@
 }
 .route i:nth-of-type(2)::before { animation-delay: 1.55s; }
 .keys { right: calc(var(--edge) + env(safe-area-inset-right,0px)); gap: 9px; color: #aaa; }
-.keys kbd { padding: 3px 6px; border: 1px solid #555; border-radius: 4px; font: .75rem/1 var(--mono); color: #eee; }
+.keys kbd { padding: 3px 6px; border: 1px solid #555; border-radius: 4px; font-family: inherit; font-size: .75rem; line-height: 1; color: #eee; }
 .keys kbd + kbd { margin-left: 12px; }
 .veil { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% var(--axis), #fff, #fff9 15%, transparent 72%); }
 .launched { pointer-events: none; }
@@ -311,9 +330,9 @@
 @keyframes through {
   0% { transform: none; }
   15% { transform: translateX(1%) scale(.92); animation-timing-function: cubic-bezier(.5,0,.18,1); }
-  45% { transform: translateX(-13.181818%) scale(1.42); animation-timing-function: cubic-bezier(.7,0,.93,.47); }
-  83% { transform: translateX(-13.181818%) scale(11); opacity: 1; }
-  100% { transform: translateX(-13.181818%) scale(38); opacity: 0; }
+  45% { transform: var(--pan) scale(1.7); animation-timing-function: cubic-bezier(.7,0,.93,.47); }
+  79% { transform: var(--pan) scale(22); opacity: 1; }
+  100% { transform: var(--pan) scale(92); opacity: 0; }
 }
 @keyframes countIn { from { transform: translateY(18%) scale(.7); opacity: 0; } }
 @keyframes sink {
@@ -328,16 +347,16 @@
 }
 @keyframes outline {
   0%, 35% { opacity: .83; transform: translateY(-53%); }
-  100% { opacity: calc(var(--echo,0)*.64); transform: translateY(-17%); }
+  100% { opacity: calc(var(--echo,0)*.55); transform: translateY(-17%); }
 }
 @keyframes echoSweep {
-  0%, 61%, 76%, 100% { opacity: calc(var(--echo,0)*.64); transform: translateY(-17%); }
+  0%, 61%, 76%, 100% { opacity: calc(var(--echo,0)*.55); transform: translateY(-17%); }
   68% { opacity: .65; transform: translateY(-28%); }
 }
-@keyframes silverIn { from { fill-opacity: 0; } }
+@keyframes silverIn { from { opacity: 0; } }
 @keyframes gleam {
-  0%, 61%, 76%, 100% { fill-opacity: calc(1 - var(--echo,0)*.89); }
-  68% { fill-opacity: .24; }
+  0%, 61%, 76%, 100% { opacity: calc(1 - var(--echo,0)*.62); }
+  68% { opacity: .54; }
 }
 @keyframes flight {
   0%, 34%, 100% { opacity: 0; }
@@ -352,23 +371,20 @@
 @keyframes shine { 0%, 45%, 100% { opacity: 0; } 62% { opacity: .78; } }
 @keyframes dissolve { from { opacity: 1; } 33% { opacity: .81; } to { opacity: 0; } }
 @media (pointer: coarse), (max-height: 640px), (max-width: 660px) { .keys { display:none; } }
-@media (max-aspect-ratio: 1/1) {
-  .root { --width: 86vw; --cap: calc(var(--width)*.125); }
-}
 @media (max-width: 660px) {
-  .root { --width: 87vw; --cap: calc(var(--width)*.14); --axis: 42%; }
+  .root { --axis: 42%; }
   .top { top: calc(19px + env(safe-area-inset-top,0px)); }
   .root .lang { gap: 9px; }
   .buttons { gap: 27px; }
-  .buttons button { --round: 36px; min-height: 52px; gap: 9px; font-size: .9375rem; }
+  .buttons button { --round: 33px; min-height: 52px; gap: 8px; font-size: .875rem; }
   .route { left: 0; right: 0; }
 }
 @media (max-width: 372px) {
   .buttons { gap: 18px; }
-  .buttons button { --round: 32px; font-size: .875rem; gap: 7px; }
+  .buttons button { --round: 31px; font-size: .8125rem; gap: 7px; }
 }
 @media (max-height: 550px) {
-  .root { --axis: 38%; --width: min(78vw,125svh); --cap: min(11vw,14svh); }
+  .root { --axis: 38%; }
   .top { top: max(4px,env(safe-area-inset-top,0px)); }
   .monogram { width: 28px; }
   .buttons button { --round: 34px; min-height: 44px; padding: 5px 0 9px; }
