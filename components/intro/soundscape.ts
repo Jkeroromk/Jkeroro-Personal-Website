@@ -72,12 +72,15 @@ void main() {
               + vapor*(mist*.61+.055) + .09*plume*mist;
   // Fine floating ash picks up the same light as the vapour.
   vec2 grid = (p+vec2(-.010,-.028)*clock - pointer*.017-dir*blow*.8)*28.;
-  vec2 seed = texture2D(field,(floor(grid)+.5)/256.).ba;
-  float mote = bell(length(fract(grid)-.5-(seed-.5)*.65)*9.);
-  light += mote*step(.875,seed.y)*(.25+.55*abs(sin(seed.x*34.+t*4.)));
+  vec4 seed = texture2D(field,(floor(grid)+.5)/256.);
+  float mote = bell(length(fract(grid)-.5-(seed.rg-.5)*.72)*9.);
+  light += mote*step(.962,seed.a)*(.16+.47*abs(sin(seed.b*34.+t*4.)));
   float dark = smoothstep(-.93,-.31,p.y+.29*abs(p.x));
   float beam = bell(p.y*165.)*exp(-abs(p.x)*1.26)*(.20+.12*sin(t*2.));
   light = (light*dark+beam)*(.58+.42*loadAmount)*energy;
+  // Keep moving highlights clear of the wordmark until the text has faded.
+  float title = (1.-smoothstep(.53,.96,abs(p.x))) * smoothstep(.23,.45,-p.y);
+  light *= 1.-.91*title*(1.-inhale);
   light += (rim*.52+plume*.31+edge*.62)*inhale*(1.-blow)*(.65+mist);
   light += bell(r*1.95)*bell((impact-.42)*12.)*.67;
   float alpha = clamp(light*(.2+.8*lift),0.,1.);
