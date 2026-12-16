@@ -1,73 +1,35 @@
 'use client'
 
-/**
- * IntroOverlay — 开场遮罩（替代原来的 / → /loading → /home 三次跳转）
- *
- * 首页直接渲染在 / 上，这个遮罩盖在最上面：
- * - 首次访问（本次会话）：等三项真实加载（音乐 / 图片 / Muse），最少 1.4 秒、最多 4 秒，
- *   然后出现「音乐开关 + 进入」。点进入时（用户手势）通知音乐播放器开始播放。
- * - 同一会话里刷新或回来：不拦人，隧道飞一小会儿自动冲进去；点任意处直接冲。
- * - 语言：默认跟随浏览器首选语言（中文显示中文，其余英文）；手动切换后记住。
- * - 视觉：黑白光速。扫描线 → 光速隧道（速度跟着真实加载进度）→ 点进入后猛加速 →
- *   巨字 JKERORO 反相硬切 → 缩成一个点 → 冲击波圆环扩开，圈里就是首页（画面在 warpFx.ts）。
- *   首页的入场动画等圆环开始扩时才开始（那一刻才 setIntroPhase('done')）。
- */
-
 import { useCallback, useEffect, useRef, useState } from 'react'
 import DataManager from '@/lib/data-manager'
 import {
-  AUDIO_PERMISSION_KEY,
-  INTRO_SEEN_KEY,
-  LANG_KEY,
-  emitIntroEnter,
-  readStorage,
-  setIntroPhase,
-  writeStorage,
+  AUDIO_PERMISSION_KEY, LANG_KEY, emitIntroEnter, readStorage, setIntroPhase, writeStorage,
 } from '@/lib/intro-signal'
-import { createWarpFx, type StageKey, type WarpFx } from './warpFx'
+import { createSoundscape } from './soundscape'
 import s from './IntroOverlay.module.css'
 
-const AVATAR = {
-  idle: '/jkeroro-avatar/avatar-idle.mp4',
-}
-// 首页首屏会用到的图片，图片那条环等它们解码完
 const HOME_IMAGES = ['/pfp.webp', '/me.webp', '/static/lexus-lc500-v3-poster.webp']
-
-const MIN_SHOW = 1400   // 最少显示时间，免得一闪而过
-const MAX_WAIT = 4000   // 最多拦这么久，没加载完的进门后继续
-const QUICK_MS = 900    // 同一会话再次进入：隧道飞这么久就自动冲进去
-
+const MIN_SHOW = 1250
+const MAX_WAIT = 4000
 type Lang = 'zh' | 'en'
-type Mode = 'full' | 'quick'
-type Done = Record<StageKey, boolean>
-const STAGES: StageKey[] = ['bgm', 'photo', 'muse']
-
 const T = {
-  zh: {
-    tag: '欢迎来到我的小窝', skip: '点任意处跳过',
-    on: '音乐 开', off: '音乐 关', door: '进入小窝',
-    keys: 'Enter 进入 · M 开关音乐',
-    slowHint: '音乐还在路上，进来后会自己接上',
-    lang: 'EN', langLabel: 'Switch to English',
-  },
   en: {
-    tag: 'Welcome to my Cozy Place', skip: 'tap anywhere to skip',
-    on: 'Music on', off: 'Music off', door: 'Come in',
-    keys: 'Enter to come in · M toggles music',
-    slowHint: 'Music is still on its way. It will start once it arrives.',
-    lang: '中', langLabel: '切换到中文',
+    tag: 'Welcome to my cozy place', music: 'Enter with music', muted: 'Enter muted',
+    enter: 'Enter', choose: 'Switch sound', loading: 'Loading', lang: '切换到中文',
+    late: 'Music may start a little later.',
   },
-} as const
+  zh: {
+    tag: '欢迎来到我的小窝', music: '开启音乐进入', muted: '静音进入',
+    enter: '进入', choose: '切换声音', loading: '加载中', lang: 'Switch to English',
+    late: '音乐还在加载，进入后会自动接上。',
+  },
+}
 
 function detectLang(): Lang {
   const saved = readStorage('local', LANG_KEY)
   if (saved === 'zh' || saved === 'en') return saved
   const prefs = navigator.languages?.length ? navigator.languages : [navigator.language || 'en']
   return /^zh\b/i.test(prefs[0]) ? 'zh' : 'en'
-}
-
-function withTimeout(p: Promise<unknown>, ms: number) {
-  return Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, ms))])
 }
 
 /** 音乐：拿到第一首歌并加载它的元数据 */
@@ -104,280 +66,208 @@ function loadImages() {
   return Promise.all([...imgs, document.fonts?.ready ?? Promise.resolve()])
 }
 
+function Flight() {
+  return (
+    <svg width="54" height="16" viewBox="0 0 54 16" fill="none" aria-hidden="true">
+      <path d="M1 8H18M37 8H53" stroke="currentColor" strokeDasharray="1 4" strokeLinecap="round" />
+      <path d="M34 8c0-1-1-1.4-2.5-1.4H29l-4.2-5h-1.7l2.2 5-3 .4-1.6-1.7h-1l.7 2.7-.7 2.7h1L22.3 9l3 .4-2.2 5h1.7l4.2-5h2.5C33 9.4 34 9 34 8Z" fill="currentColor" />
+    </svg>
+  )
+}
+
+/** Keep the entrance on every mount. Only the preferred action is remembered. */
 export default function IntroOverlay() {
-  const [mounted, setMounted] = useState(false)
-  const [mode, setMode] = useState<Mode>('full')
   const [lang, setLang] = useState<Lang>('en')
-  const [soundOn, setSoundOn] = useState(true)
-  const [done, setDone] = useState<Done>({ bgm: false, photo: false, muse: false })
+  const [sound, setSound] = useState(true)
+  const [loaded, setLoaded] = useState(0)
+  const [slowTrack, setSlowTrack] = useState(false)
   const [ready, setReady] = useState(false)
   const [launched, setLaunched] = useState(false)
   const [revealing, setRevealing] = useState(false)
   const [gone, setGone] = useState(false)
-
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const idleRef = useRef<HTMLVideoElement>(null)
-  const doorRef = useRef<HTMLButtonElement>(null)
-  const fxRef = useRef<WarpFx | null>(null)
-  const enteredRef = useRef(false)
-  const readyRef = useRef(false)
-  const doneRef = useRef<Done>({ bgm: false, photo: false, muse: false })
-
+  const scene = useRef<HTMLCanvasElement>(null)
+  const logo = useRef<HTMLCanvasElement>(null)
+  const idle = useRef<HTMLVideoElement>(null)
+  const music = useRef<HTMLButtonElement>(null)
+  const muted = useRef<HTMLButtonElement>(null)
+  const fx = useRef<ReturnType<typeof createSoundscape> | null>(null)
+  const entered = useRef(false)
   const t = T[lang]
 
-  // ---------- 挂载：判断模式、语言、上次的音乐选择 ----------
   useEffect(() => {
-    setMounted(true)
     setLang(detectLang())
-    setSoundOn(readStorage('local', AUDIO_PERMISSION_KEY) !== 'declined')
-    setMode(readStorage('session', INTRO_SEEN_KEY) ? 'quick' : 'full')
+    setSound(readStorage('local', AUDIO_PERMISSION_KEY) !== 'declined')
     setIntroPhase('loading')
   }, [])
 
-  // 遮罩在的时候锁住页面滚动，首页也不能被 Tab 到；圆环开始扩就放开
   useEffect(() => {
     if (revealing || gone) return
+    const home = document.getElementById('jk-home')
     const html = document.documentElement
     const prevOverflow = html.style.overflow
+    const wasInert = home?.inert
     html.style.overflow = 'hidden'
-    const home = document.getElementById('jk-home')
-    home?.setAttribute('inert', '')
+    home?.setAttribute('inert','')
     return () => {
       html.style.overflow = prevOverflow
-      home?.removeAttribute('inert')
+      if (!wasInert) home?.removeAttribute('inert')
     }
   }, [revealing, gone])
 
-  // ---------- 画面 ----------
   useEffect(() => {
-    if (!mounted || !canvasRef.current) return
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    const quick = readStorage('session', INTRO_SEEN_KEY) != null
-    const fx = createWarpFx(canvasRef.current, { reduced, quick })
-    fxRef.current = fx
-    fx.start()
-    return () => { fx.destroy(); fxRef.current = null }
-  }, [mounted])
+    if (gone || !scene.current || !logo.current) return
+    fx.current = createSoundscape(scene.current, logo.current)
+    return () => { fx.current?.destroy(); fx.current = null }
+  }, [gone])
 
-  const progress = mode === 'quick'
-    ? 1
-    : (() => {
-        const n = STAGES.filter(k => done[k]).length
-        return ready && n < 3 ? Math.max(n / 3, 0.92) : n / 3
-      })()
+  useEffect(() => { fx.current?.mute(!sound) }, [sound])
+  useEffect(() => { fx.current?.progress(loaded/3) }, [loaded])
 
+  // Music metadata, image/font decoding and the silent Muse video settle independently.
   useEffect(() => {
-    fxRef.current?.setProgress(progress, done)
-  }, [progress, done, mounted])
-
-  const becomeReady = useCallback(() => {
-    if (readyRef.current) return
-    readyRef.current = true
-    setReady(true)
-    setIntroPhase('ready')
-  }, [])
-
-  // ---------- 首次访问：真实加载 ----------
-  useEffect(() => {
-    if (!mounted || mode !== 'full') return
-    let cancelled = false
-    const start = performance.now()
-    const timers: ReturnType<typeof setTimeout>[] = []
-
-    const tryReady = () => {
-      if (cancelled || readyRef.current) return
-      if (!STAGES.every(k => doneRef.current[k])) return
-      const wait = MIN_SHOW - (performance.now() - start)
-      if (wait > 0) timers.push(setTimeout(becomeReady, wait))
-      else becomeReady()
+    let cancelled = false, activated = false, trackDone = false, count = 0
+    const video = idle.current
+    const started = performance.now()
+    const minimum = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : MIN_SHOW
+    let timer: ReturnType<typeof setTimeout>
+    function activate() {
+      if (cancelled || activated) return
+      activated = true
+      setSlowTrack(!trackDone)
+      setReady(true)
+      setIntroPhase('ready')
     }
-    const mark = (k: StageKey) => {
-      if (cancelled || doneRef.current[k]) return
-      doneRef.current = { ...doneRef.current, [k]: true }
-      setDone(doneRef.current)
-      tryReady()
-    }
-
-    withTimeout(loadFirstTrack(), 8000).then(() => mark('bgm'))
-    withTimeout(loadImages(), 6000).then(() => mark('photo'))
-
-    // Muse：首页右下角的 Muse 待机视频能播了就算好（这里只是预加载，不显示）
-    const idle = idleRef.current
-    const museReady = new Promise<void>(resolve => {
-      if (!idle || idle.readyState >= 3) return resolve()
-      idle.addEventListener('canplay', () => resolve(), { once: true })
-      idle.addEventListener('error', () => resolve(), { once: true })
-    })
-    withTimeout(museReady, 5000).then(() => mark('muse'))
-
-    // 不管加载到哪，最多拦 MAX_WAIT
-    timers.push(setTimeout(becomeReady, MAX_WAIT))
-
-    return () => { cancelled = true; timers.forEach(clearTimeout) }
-  }, [mounted, mode, becomeReady])
-
-  // 准备好后把焦点放到「进入」上，键盘直接回车
-  useEffect(() => {
-    if (ready && mode === 'full') doorRef.current?.focus({ preventScroll: true })
-  }, [ready, mode])
-
-  // ---------- 进门 ----------
-  const leave = useCallback((quick: boolean) => {
-    setLaunched(true)
-    const home = document.getElementById('jk-home')
-    const finish = () => {
-      if (home) { home.style.transform = ''; home.style.transition = ''; home.style.transformOrigin = '' }
-      setGone(true)
-    }
-    const fx = fxRef.current
-    if (!fx) { setIntroPhase('done'); finish(); return }
-    fx.launch({
-      quick,
-      onReveal: () => {
-        setRevealing(true)
-        setIntroPhase('done')
-        // 镜头从首页里面「落」回来：1.14 → 1，和圆环同一条缓动
-        if (home && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-          home.style.transformOrigin = `50% ${window.scrollY + window.innerHeight / 2}px`
-          home.style.transition = 'none'
-          home.style.transform = 'scale(1.14)'
-          void home.offsetWidth
-          home.style.transition = 'transform 1.1s cubic-bezier(0.165, 0.84, 0.44, 1)'
-          home.style.transform = 'scale(1)'
-        }
-      },
-      onDone: finish,
-    })
-  }, [])
-
-  /** 首次访问点「进入」——一定是在点击/按键处理函数里同步调用 */
-  const enter = useCallback((withMusic: boolean) => {
-    if (!readyRef.current || enteredRef.current) return
-    enteredRef.current = true
-    writeStorage('local', AUDIO_PERMISSION_KEY, withMusic ? 'allowed' : 'declined')
-    writeStorage('session', INTRO_SEEN_KEY, '1')
-    emitIntroEnter(withMusic, false)
-    leave(false)
-  }, [leave])
-
-  /** 同一会话再次进入。fromGesture：用户点了/按了键，可以直接放音乐 */
-  const quickEnter = useCallback((fromGesture: boolean) => {
-    if (enteredRef.current) return
-    enteredRef.current = true
-    const allowed = readStorage('local', AUDIO_PERMISSION_KEY) === 'allowed'
-    emitIntroEnter(allowed ? (fromGesture ? true : 'armed') : false, false)
-    leave(true)
-  }, [leave])
-
-  // ---------- 同一会话再次进入：快速版 ----------
-  useEffect(() => {
-    if (!mounted || mode !== 'quick') return
-    const all = { bgm: true, photo: true, muse: true }
-    doneRef.current = all
-    setDone(all)
-    readyRef.current = true
-    setReady(true)
-    setIntroPhase('ready')
-    const timer = setTimeout(() => quickEnter(false), QUICK_MS)
-    return () => clearTimeout(timer)
-  }, [mounted, mode, quickEnter])
-
-  // ---------- 键盘 ----------
-  useEffect(() => {
-    if (!mounted || gone) return
-    const onKey = (e: KeyboardEvent) => {
-      if (enteredRef.current) return
-      if (mode === 'quick') { quickEnter(true); return }
-      if (!readyRef.current) return
-      if (e.key === 'Enter' && document.activeElement?.id !== 'jk-intro-sound') {
-        e.preventDefault()
-        enter(soundOn)
-      } else if (e.key === 'm' || e.key === 'M') {
-        setSoundOn(v => !v)
+    function mark() {
+      if (cancelled) return
+      count++
+      setLoaded(count)
+      if (count === 3 && !activated) {
+        clearTimeout(timer)
+        timer = setTimeout(activate, Math.max(0,minimum-(performance.now()-started)))
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [mounted, gone, mode, soundOn, enter, quickEnter])
+    function track() {
+      if (cancelled) return
+      trackDone = true
+      setSlowTrack(false)
+      mark()
+    }
+    function muse() {
+      video?.removeEventListener('canplay',muse)
+      video?.removeEventListener('error',muse)
+      mark()
+    }
+    timer = setTimeout(activate,MAX_WAIT)
+    loadFirstTrack().then(track,track)
+    loadImages().then(mark,mark)
+    if (!video || video.readyState >= 3 || video.error) muse()
+    else {
+      video.addEventListener('canplay',muse)
+      video.addEventListener('error',muse)
+    }
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+      video?.removeEventListener('canplay',muse)
+      video?.removeEventListener('error',muse)
+    }
+  }, [])
 
-  const toggleLang = () => {
-    const next: Lang = lang === 'zh' ? 'en' : 'zh'
-    setLang(next)
-    writeStorage('local', LANG_KEY, next)
-  }
+  const enter = useCallback((play: boolean) => {
+    if (!ready || entered.current) return
+    entered.current = true
+    writeStorage('local', AUDIO_PERMISSION_KEY, play ? 'allowed' : 'declined')
+    // Keep play() in the user gesture. The home choreography starts at the split.
+    emitIntroEnter(play,false)
+    fx.current?.launch()
+    setLaunched(true)
+  }, [ready])
+
+  useEffect(() => {
+    if (!launched) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reveal = setTimeout(() => {
+      setRevealing(true)
+      setIntroPhase('done')
+    },reduced ? 0 : 540)
+    const finish = setTimeout(() => setGone(true),reduced ? 200 : 1280)
+    return () => { clearTimeout(reveal); clearTimeout(finish) }
+  }, [launched])
+
+  useEffect(() => {
+    if (!ready || launched) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+      if (e.key.toLowerCase() === 'm') {
+        e.preventDefault()
+        setSound(!sound)
+        const next = sound ? muted : music
+        next.current?.focus({preventScroll:true})
+      } else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault()
+        enter(sound)
+      }
+    }
+    window.addEventListener('keydown',onKey)
+    return () => window.removeEventListener('keydown',onKey)
+  },[ready, sound, launched, enter])
 
   if (gone) return null
-
-  let hint = ''
-  let keysHint = false
-  if (mode === 'quick') hint = t.skip
-  else if (ready && !done.bgm) hint = t.slowHint
-  else if (ready) { hint = t.keys; keysHint = true }
-
-  const rootClass = [
-    s.root,
-    mounted && s.mounted,
-    launched && s.launched,
-    revealing && s.revealing,
-  ].filter(Boolean).join(' ')
-
+  const toggleLang = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const next = lang === 'en' ? 'zh' : 'en'
+    setLang(next)
+    writeStorage('local',LANG_KEY,next)
+    // A pointer click on the language switch shouldn't consume the next Enter.
+    if (event.detail > 0) event.currentTarget.blur()
+  }
+  const root = [s.root,launched && s.launched,revealing && s.revealing].filter(Boolean).join(' ')
   return (
-    <div
-      className={rootClass}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Jkeroro"
-      lang={lang === 'zh' ? 'zh-CN' : 'en'}
-      onPointerDown={() => { if (mode === 'quick') quickEnter(true) }}
-    >
-      {/* canvas 还没开始画之前的黑底；圆环开始扩时去掉，让首页从圈里透出来 */}
-      <div className={s.backdrop} aria-hidden="true" />
-      <canvas ref={canvasRef} className={s.scene} aria-hidden="true" />
-
-      {/* 只是预加载首页 Muse 的待机视频，不显示 */}
+    <div className={root} role="dialog" aria-modal="true" aria-labelledby="jk-intro-title"
+      lang={lang === 'zh' ? 'zh-CN' : 'en'} inert={launched}>
       <div className={s.preload} aria-hidden="true" inert>
-        <video ref={idleRef} src={AVATAR.idle} muted playsInline preload="auto" />
+        <video ref={idle} src="/jkeroro-avatar/avatar-idle.mp4" muted playsInline preload="auto" />
       </div>
-
-      <h1 className={s.sr}>Jkeroro</h1>
-      <p className={s.sr} aria-live="polite">{mounted ? `${Math.round(progress * 100)}%` : ''}</p>
-
-      <div className={s.ui}>
-        <button type="button" className={s.lang} onClick={toggleLang} aria-label={t.langLabel}>
-          {t.lang}
+      <canvas className={s.wave} ref={scene} aria-hidden="true" />
+      <div className={s.emblem} aria-hidden="true">
+        <canvas className={s.metal} ref={logo} />
+        <div className={s.flat} />
+      </div>
+      <div className={s.top}>
+        <div className={s.route}>CN <Flight /> HK <Flight /> US</div>
+        <button className={s.lang} type="button" aria-label={t.lang} onClick={toggleLang}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55">
+            <circle cx="12" cy="12" r="9.5" /><ellipse cx="12" cy="12" rx="4.4" ry="9.5" /><path d="M2 12H22" />
+          </svg>
+          <span className={lang==='en' ? s.active : ''}>EN</span><i /><span className={lang==='zh' ? s.active : ''}>中</span>
         </button>
-
-        <div className={`${s.dock} ${ready && mode === 'full' ? s.show : ''}`}>
-          <p className={s.tag}>{mounted ? t.tag : ''}</p>
-          <div className={s.buttons}>
-            <button
-              id="jk-intro-sound"
-              type="button"
-              className={s.sound}
-              aria-pressed={soundOn}
-              aria-label={soundOn ? t.on : t.off}
-              onClick={() => setSoundOn(v => !v)}
-              tabIndex={ready ? 0 : -1}
-            >
-              <span className={s.eq} aria-hidden="true"><i /><i /><i /></span>
-              <span>{soundOn ? t.on : t.off}</span>
-            </button>
-            <button
-              ref={doorRef}
-              type="button"
-              className={s.door}
-              onClick={() => enter(soundOn)}
-              tabIndex={ready ? 0 : -1}
-            >
-              <span>{t.door}</span>
-              <kbd>↵</kbd>
-            </button>
-          </div>
-          <div className={`${s.hint} ${keysHint ? s.keysHint : ''}`}>{mounted && mode === 'full' ? hint : ''}</div>
-        </div>
-
-        {mode === 'quick' && <div className={`${s.hint} ${s.quickHint}`}>{mounted ? hint : ''}</div>}
       </div>
+      <div className={s.copy}>
+        <h1 id="jk-intro-title">Jkeroro</h1>
+        <p>{t.tag}</p>
+        <div className={s.actions}>
+          {!ready ? (
+            <div className={s.loader} role="progressbar" aria-label={t.loading} aria-valuemin={0} aria-valuemax={3} aria-valuenow={loaded}>
+              <div><i style={{transform: `scaleX(${loaded/3})`}} /></div>
+              <span>{Math.round(loaded*100/3)}%</span>
+            </div>
+          ) : (
+            <div className={s.buttons}>
+              <button ref={music} type="button" className={sound ? s.primary : ''} onClick={() => enter(true)}>
+                <span className={s.eq} aria-hidden="true"><i /><i /><i /><i /><i /></span>{t.music}
+              </button>
+              <button ref={muted} type="button" className={!sound ? s.primary : ''} onClick={() => enter(false)}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="1.85" strokeLinejoin="round" strokeLinecap="round">
+                  <path d="M11 4 5.5 9H2.7v6h2.8l5.5 5V4ZM16 9.5l5 5m0-5-5 5" />
+                </svg>{t.muted}
+              </button>
+            </div>
+          )}
+        </div>
+        {ready && slowTrack && sound && <p className={s.late} role="status">{t.late}</p>}
+      </div>
+      {ready && <div className={s.keys}><kbd>Enter</kbd>{t.enter}<kbd>M</kbd>{t.choose}</div>}
+      <div className={s.flash} aria-hidden="true" />
     </div>
   )
 }
